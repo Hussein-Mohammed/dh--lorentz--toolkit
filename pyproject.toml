@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dh--lorentz--toolkit"
+version = "0.1.0"
+description = "A toolkit for the workshop \"Universal Access to Medieval Manuscripts\" (7-11 December 2026, Lorentz Center, Leiden)."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Gleb Schmidt" }]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "ruff==0.17.3"]
+
+[project.urls]
+Repository = "https://github.com/NWO-Vidi-MsPhys/dh--lorentz--toolkit"
+
+[project.scripts]
+dh--lorentz--toolkit = "lorentz_toolkit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["lorentz_toolkit*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
