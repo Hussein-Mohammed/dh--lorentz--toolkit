@@ -37,7 +37,8 @@ MAX_BODY = 10 * 1024 * 1024
 TEAM_LENGTH = (2, 40)
 MAX_DESCRIPTION = 200
 SHOWN_PROBLEMS = 20  # a refusal lists this many of a submission's problems at most
-UPLOAD_INTERVAL = 60  # seconds between tries of the uploads waiting
+UPLOAD_INTERVAL = 60  # seconds between tries of the uploads waiting, when no new run wakes the uploader
+UPLOAD_AT_STOP = 60  # seconds the service waits, when it stops, for the runs waiting to be uploaded
 TOO_LARGE = f"The submission is over {MAX_BODY // 2**20} MB."
 
 
@@ -136,7 +137,6 @@ class Service:
             self.store.save(run)
             self._add(run)
         logger.info("Run %s of %s on %s: %.4f, scored in %.2f s.", run["run"], team, task, score.value, seconds)
-        self.store.upload_pending()
         return self.answer(run)
 
     def answer(self, run: dict[str, Any]) -> dict[str, Any]:
@@ -259,16 +259,24 @@ def create_app(settings: Settings | None = None, service: Service | None = None)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # The uploader: a saved run wakes it, and it tries again every UPLOAD_INTERVAL while runs wait; when the
+        # service stops, it tries once more.
         stop = threading.Event()
+        store = service.store
 
         def upload_pending() -> None:
-            while not stop.wait(UPLOAD_INTERVAL):
-                service.store.upload_pending()
+            while not stop.is_set():
+                store.waiting.wait(UPLOAD_INTERVAL)
+                store.waiting.clear()
+                store.upload_pending()
+            store.upload_pending()
 
         thread = threading.Thread(target=upload_pending, daemon=True)
         thread.start()
         yield
         stop.set()
+        store.waiting.set()
+        thread.join(UPLOAD_AT_STOP)
 
     app = FastAPI(title="Leaderboard", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 

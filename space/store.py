@@ -3,8 +3,9 @@
 The folder holds `answers/<task>/test.jsonl`, the test answers, and `submissions/<task>/<UTC time>-<run>.json`, one
 file per run: its task, team, name, description, time, the client's toolkit version, the full score and the
 predictions. With a dataset, the folder is downloaded at start (the dataset is the record: what the folder held of it
-before is cleared, so that runs removed from the dataset are gone) and each new run uploaded at once; a run whose
-upload fails is kept, and `upload_pending` tries it again.
+before is cleared, so that runs removed from the dataset are gone). A new run waits in `pending`, and `waiting` is set
+for the app's uploader, which sends every run waiting in one commit: the Hub may take half a minute to accept a
+commit that follows another closely, which a participant shouldn't wait for. A run whose upload fails stays waiting.
 """
 
 import json
@@ -16,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from huggingface_hub import HfApi, snapshot_download
+from huggingface_hub import CommitOperationAdd, HfApi, snapshot_download
 
 from lorentz_toolkit.tasks import TASKS
 
@@ -37,6 +38,7 @@ class Store:
         self.dataset = dataset
         self.api = api if api is not None or not dataset else HfApi(token=token)
         self.pending: list[tuple[str, str]] = []  # the runs' files waiting for upload, with their commit messages
+        self.waiting = threading.Event()  # set when a run is saved, for the uploader
         self._pending_lock = threading.Lock()
         self._upload_lock = threading.Lock()  # one upload at a time
         if dataset:
@@ -67,30 +69,32 @@ class Store:
         if self.dataset:
             with self._pending_lock:
                 self.pending.append((path.relative_to(self.folder).as_posix(), _message(run)))
+            self.waiting.set()
         return path
 
     def upload_pending(self) -> int:
-        """Uploads the runs waiting, oldest first, until the Hub refuses one; gives how many are left."""
+        """Uploads the runs waiting, in one commit; gives how many are left waiting."""
         with self._upload_lock:
-            while True:
+            with self._pending_lock:
+                batch = list(self.pending)
+            if not batch:
+                return 0
+            try:
+                self.api.create_commit(
+                    repo_id=self.dataset,
+                    operations=[CommitOperationAdd(path, str(self.folder / path)) for path, _ in batch],
+                    repo_type="dataset",
+                    commit_message="; ".join(message for _, message in batch),
+                )
+            except Exception as error:  # the Hub's errors vary; the runs stay, to be tried again
                 with self._pending_lock:
-                    if not self.pending:
-                        return 0
-                    path, message = self.pending[0]
-                try:
-                    self.api.upload_file(
-                        path_or_fileobj=str(self.folder / path),
-                        path_in_repo=path,
-                        repo_id=self.dataset,
-                        repo_type="dataset",
-                        commit_message=message,
+                    logger.warning(
+                        "Upload of %d runs failed (%s); %d runs waiting.", len(batch), error, len(self.pending)
                     )
-                except Exception as error:  # the Hub's errors vary; the run stays, to be tried again
-                    with self._pending_lock:
-                        logger.warning("Upload of %s failed (%s); %d runs waiting.", path, error, len(self.pending))
-                        return len(self.pending)
-                with self._pending_lock:
-                    self.pending.pop(0)
+                    return len(self.pending)
+            with self._pending_lock:
+                del self.pending[: len(batch)]
+                return len(self.pending)
 
 
 def _message(run: dict[str, Any]) -> str:
