@@ -82,9 +82,19 @@ From the command line:
 dh--lorentz--toolkit submit colophons predictions.json --team "your team" --description "Boxes around the last lines"
 ```
 
-Without the toolkit, the leaderboard's page has an upload form for the predictions' JSON file. The service sleeps when
-no one uses it: the first submission after a while waits a minute or two while it starts, and `submit` tries again by
-itself.
+Without the toolkit, the leaderboard's page has an upload form for the predictions' JSON file, and any language can
+post a submission to `/api/submit`: a JSON object with the task, the team, the description and the predictions. With
+`curl` and `jq`:
+
+```
+jq -n --slurpfile p predictions.json '{task: "colophons", team: "your team", description: "Boxes around the last lines", predictions: $p[0]}' | curl -s -H "Content-Type: application/json" --data-binary @- https://glsch-lorentz-workshop-leaderboard.hf.space/api/submit
+```
+
+The answer is the JSON object `submit` returns. A refused submission is answered with status 422 (403 once submissions
+have closed, 413 over 10 MB) and its `problems`. `/api/leaderboard/colophons` gives the task's leaderboard as JSON.
+
+The service sleeps when no one uses it: the first submission after a while waits a minute or two while it starts.
+`submit` tries again by itself; other clients should try again when the answer's status is 502, 503 or 504.
 
 ## The command line
 
