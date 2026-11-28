@@ -1,4 +1,5 @@
-"""The dh--lorentz--toolkit command line: validate a task's folder, score predictions, run a baseline."""
+"""The dh--lorentz--toolkit command line: validate a task's folder, score predictions, run a baseline, submit test's
+predictions to the leaderboard."""
 
 import argparse
 import json
@@ -7,6 +8,7 @@ import sys
 from pathlib import Path
 
 import lorentz_toolkit
+from lorentz_toolkit.submit import SPACE_URL, SubmissionError, submission_summary, submit
 from lorentz_toolkit.tasks import SPLITS, TASKS
 from lorentz_toolkit.validate import validate
 
@@ -39,13 +41,21 @@ def parser() -> argparse.ArgumentParser:
         "--method", choices=sorted({name for task in TASKS.values() for name in task.BASELINES}), required=True
     )
     baseline.add_argument("--output", type=Path, required=True, help="the predictions' JSON file")
+
+    send = commands.add_parser("submit", help="send test's predictions to the leaderboard, and show their score")
+    send.add_argument("task", choices=sorted(TASKS))
+    send.add_argument("predictions", type=Path, help="a JSON file in the submission format, for test's pages")
+    send.add_argument("--team", required=True, help="the team's name, as the leaderboard shows it")
+    send.add_argument("--description", default="", help="what the run is, in up to 200 characters")
+    send.add_argument("--url", default=SPACE_URL, help="the scoring service (default: %(default)s)")
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     arguments = parser().parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
-    return {"validate": _validate, "evaluate": _evaluate, "baseline": _baseline}[arguments.command](arguments)
+    commands = {"validate": _validate, "evaluate": _evaluate, "baseline": _baseline, "submit": _submit}
+    return commands[arguments.command](arguments)
 
 
 def _validate(arguments: argparse.Namespace) -> int:
@@ -85,6 +95,18 @@ def _baseline(arguments: argparse.Namespace) -> int:
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_text(json.dumps(predictions) + "\n", encoding="utf-8")
     print(f"{len(predictions)} pages' predictions written to {arguments.output}")
+    return 0
+
+
+def _submit(arguments: argparse.Namespace) -> int:
+    predictions = json.loads(arguments.predictions.read_text(encoding="utf-8"))
+    try:
+        answer = submit(predictions, arguments.team, arguments.task, arguments.description, url=arguments.url)
+    except SubmissionError as error:
+        for problem in error.problems:
+            print(problem, file=sys.stderr)
+        return 1
+    print(submission_summary(answer))
     return 0
 
 

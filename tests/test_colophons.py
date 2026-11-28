@@ -185,6 +185,15 @@ def test_the_score_is_plain_data() -> None:
     assert json.loads(json.dumps(score.to_dict()))["value"] == 1.0
 
 
+def test_the_public_diagnostics_are_the_overall_ones(task: Task) -> None:
+    answers = colophons.answers(task.folder, "test", answers_file=task.answers_file)
+    diagnostics = colophons.evaluate({"0005": boxes(lines_box(8, 9))}, answers).diagnostics
+    assert set(colophons.PUBLIC_DIAGNOSTICS) < set(diagnostics)
+    assert not {"by_manuscript", "recall_by_feature"} & set(colophons.PUBLIC_DIAGNOSTICS)
+    assert all(isinstance(diagnostics[name], (int, float)) for name in colophons.PUBLIC_DIAGNOSTICS)
+    assert set(colophons.LEADERBOARD_DIAGNOSTICS) <= set(colophons.PUBLIC_DIAGNOSTICS)
+
+
 def test_the_score_on_the_synthetic_task(task: Task) -> None:
     answers = colophons.answers(task.folder, "test", answers_file=task.answers_file)
     predictions = {"0005": boxes(lines_box(8, 9)), "0006": boxes(lines_box(0, 1), lines_box(8, 9))}
@@ -229,6 +238,16 @@ def test_check_submission_refuses_pages_the_split_lacks() -> None:
 def test_check_submission_refuses_other_shapes() -> None:
     assert "isn't a mapping" in colophons.check_submission([], PAGES)[0]
     assert "aren't a list" in colophons.check_submission({"a": {"box": [0, 0, 9, 9]}}, PAGES)[0]
+
+
+def test_check_submission_refuses_more_than_20_regions_a_page() -> None:
+    assert colophons.MAX_REGIONS == 20
+    assert colophons.check_submission({"a": boxes(*[[0, 0, 9, 9]] * 20)}, PAGES) == []
+    assert colophons.check_submission({"a": boxes(*[[0, 0, 9, 9]] * 35)}, PAGES) == [
+        "Page a: 35 regions; at most 20 a page."
+    ]
+    with pytest.raises(ValueError, match="35 regions; at most 20 a page"):
+        colophons.evaluate({"a": boxes(*[[0, 0, 9, 9]] * 35)}, {"a": answer("m1", [0, 0, 9, 9])})
 
 
 def test_valid_submissions_have_no_problems() -> None:
