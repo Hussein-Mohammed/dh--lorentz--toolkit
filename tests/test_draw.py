@@ -35,3 +35,11 @@ def test_a_tall_page_is_scaled_down_by_default(task: Task) -> None:
     page = colophons.load(task.folder, "dev")[0]
     Image.new("RGB", (1500, 2500), "white").save(page["image_path"], "JPEG")
     assert draw(page).size == (600, 1000)
+
+
+def test_each_region_of_a_colophon_is_drawn(task: Task) -> None:
+    page = colophons.load(task.folder, "dev")[0]
+    page["colophons"] = [{"regions": [[[5, 5], [40, 5], [40, 40], [5, 40]], [[60, 120], [95, 120], [95, 190]]]}]
+    image = draw(page)
+    assert image.getpixel((5, 20)) == TRUTH
+    assert image.getpixel((95, 150)) == TRUTH

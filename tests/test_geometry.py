@@ -1,6 +1,8 @@
+import math
 import random
 
 import pytest
+from PIL import Image, ImageChops, ImageDraw
 
 from lorentz_toolkit.geometry import area, box_to_polygon, iou, match, region_to_polygon
 
@@ -106,3 +108,39 @@ def test_matching_is_one_to_one_and_deterministic() -> None:
     pairs = match(ious)
     assert len({row for row, _, _ in pairs}) == len(pairs) == len({column for _, column, _ in pairs})
     assert all(match(ious) == pairs for _ in range(3))
+
+
+def whole_page(polygons: list[list[tuple[float, float]]], width: int, height: int) -> Image.Image:
+    """The polygons drawn on the whole page, the plainest way, coordinates rounded half up."""
+    page = Image.new("1", (width, height), 0)
+    for polygon in polygons:
+        points = [(math.floor(x + 0.5), math.floor(y + 0.5)) for x, y in polygon]
+        ImageDraw.Draw(page).polygon(points, fill=255, outline=255)
+    return page
+
+
+def pixels(image: Image.Image) -> int:
+    return image.width * image.height - image.histogram()[0]
+
+
+def test_iou_and_area_are_the_pages_own_pixels() -> None:
+    """Rasterised on the regions' bounds only, they give what whole-page masks give, for any polygons."""
+    generator = random.Random(11)
+
+    def region(width: int, height: int) -> list[list[tuple[float, float]]]:
+        return [
+            [
+                (generator.uniform(-0.2 * width, 1.2 * width), generator.uniform(-0.2 * height, 1.2 * height))
+                for _ in range(generator.randint(3, 7))
+            ]
+            for _ in range(generator.choice([1, 1, 2]))
+        ]
+
+    for _ in range(500):
+        width, height = generator.randint(10, 120), generator.randint(10, 120)
+        a, b = region(width, height), region(width, height)
+        page_a, page_b = whole_page(a, width, height), whole_page(b, width, height)
+        shared = pixels(ImageChops.logical_and(page_a, page_b))
+        union = pixels(page_a) + pixels(page_b) - shared
+        assert area(a, width, height) == pixels(page_a)
+        assert iou(a, b, width, height) == (shared / union if union else 0.0)

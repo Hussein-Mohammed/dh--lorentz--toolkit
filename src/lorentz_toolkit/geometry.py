@@ -7,6 +7,7 @@ in several parts (a colophon running over columns) is a list of polygons, compar
 
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from PIL import Image, ImageChops, ImageDraw
@@ -30,36 +31,55 @@ def region_to_polygon(region: Mapping[str, Any]) -> Polygon:
     return [(x, y) for x, y in region["polygon"]]
 
 
-def area(polygons: Polygons, width: int, height: int) -> int:
-    """The number of the page's pixels the polygons cover together."""
+@dataclass(frozen=True)
+class Mask:
+    """A region's pixels on a page: their bounds (inclusive, within the page), the pixels within the bounds as a
+    one-bit image, and their number. `bounds` and `image` are None when the region covers none of the page."""
+
+    bounds: Bounds | None
+    image: Image.Image | None
+    area: int
+
+
+def mask(polygons: Polygons, width: int, height: int) -> Mask:
+    """The pixels a region, a list of polygons, covers on a page of `width` by `height` pixels."""
     points = _pixels(polygons)
     bounds = _clip(_bounds(points), width, height)
     if bounds is None:
+        return Mask(None, None, 0)
+    image = _draw(points, bounds)
+    return Mask(bounds, image, _count(image))
+
+
+def intersection(a: Mask, b: Mask) -> int:
+    """The number of pixels two masks share, compared where their bounds overlap only."""
+    if a.image is None or b.image is None or a.bounds is None or b.bounds is None or not _overlap(a.bounds, b.bounds):
         return 0
-    return _count(_mask(points, bounds))
+    shared = (
+        max(a.bounds[0], b.bounds[0]),
+        max(a.bounds[1], b.bounds[1]),
+        min(a.bounds[2], b.bounds[2]),
+        min(a.bounds[3], b.bounds[3]),
+    )
+    return _count(ImageChops.logical_and(_crop(a.image, a.bounds, shared), _crop(b.image, b.bounds, shared)))
+
+
+def mask_iou(a: Mask, b: Mask) -> float:
+    """The intersection over union of two masks; 0 when both are empty."""
+    shared = intersection(a, b)
+    union = a.area + b.area - shared
+    return shared / union if union else 0.0
+
+
+def area(polygons: Polygons, width: int, height: int) -> int:
+    """The number of the page's pixels the polygons cover together."""
+    return mask(polygons, width, height).area
 
 
 def iou(a: Polygons, b: Polygons, width: int, height: int) -> float:
     """The intersection over union of two regions, each a list of polygons, on a page of `width` by `height` pixels;
     0 when both are empty."""
-    points_a, points_b = _pixels(a), _pixels(b)
-    bounds_a, bounds_b = _bounds(points_a), _bounds(points_b)
-    if bounds_a is None or bounds_b is None or not _overlap(bounds_a, bounds_b):
-        return 0.0
-    # Rasterised on the two regions' bounding box only, not the whole page.
-    union_bounds = (
-        min(bounds_a[0], bounds_b[0]),
-        min(bounds_a[1], bounds_b[1]),
-        max(bounds_a[2], bounds_b[2]),
-        max(bounds_a[3], bounds_b[3]),
-    )
-    bounds = _clip(union_bounds, width, height)
-    if bounds is None:
-        return 0.0
-    mask_a, mask_b = _mask(points_a, bounds), _mask(points_b, bounds)
-    intersection = _count(ImageChops.logical_and(mask_a, mask_b))
-    union = _count(mask_a) + _count(mask_b) - intersection
-    return intersection / union if union else 0.0
+    return mask_iou(mask(a, width, height), mask(b, width, height))
 
 
 def match(ious: Sequence[Sequence[float]]) -> list[tuple[int, int, float]]:
@@ -109,16 +129,25 @@ def _clip(bounds: Bounds | None, width: int, height: int) -> Bounds | None:
     return x0, y0, x1, y1
 
 
-def _mask(polygons: Sequence[Sequence[tuple[int, int]]], bounds: Bounds) -> Image.Image:
+def _draw(polygons: Sequence[Sequence[tuple[int, int]]], bounds: Bounds) -> Image.Image:
     """The polygons' pixels within `bounds` (inclusive), as a one-bit image whose top left is the bounds' corner."""
-    x0, y0, x1, y1 = bounds
-    mask = Image.new("1", (x1 - x0 + 1, y1 - y0 + 1), 0)
-    canvas = ImageDraw.Draw(mask)
+    # Drawn in the page's own coordinates, from its top left corner, then cropped: Pillow doesn't fill a polygon shifted
+    # elsewhere with exactly the same pixels, and these are the pixels the polygons cover on the page.
+    image = Image.new("1", (bounds[2] + 1, bounds[3] + 1), 0)
+    canvas = ImageDraw.Draw(image)
     for polygon in polygons:
         if polygon:
-            canvas.polygon([(x - x0, y - y0) for x, y in polygon], fill=255, outline=255)
-    return mask
+            canvas.polygon(polygon, fill=255, outline=255)
+    return _crop(image, (0, 0, bounds[2], bounds[3]), bounds)
 
 
-def _count(mask: Image.Image) -> int:
-    return mask.width * mask.height - mask.histogram()[0]
+def _crop(image: Image.Image, bounds: Bounds, within: Bounds) -> Image.Image:
+    """The part of an image covering `bounds` that lies within `within`, both inclusive and in the page's pixels."""
+    return image.crop(
+        (within[0] - bounds[0], within[1] - bounds[1], within[2] - bounds[0] + 1, within[3] - bounds[1] + 1)
+    )
+
+
+def _count(image: Image.Image) -> int:
+    # The set bits of the one-bit image's bytes (rows padded with zeros): several times faster than its histogram.
+    return int.from_bytes(image.tobytes(), "big").bit_count()

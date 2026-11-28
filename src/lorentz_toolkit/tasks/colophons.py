@@ -133,9 +133,14 @@ def evaluate(predictions: Predictions, answers: Answers) -> Score:
     by_feature: dict[tuple[str, str], list[float]] = defaultdict(list)
     n_predictions = 0
     for page_id, page in answers.items():
-        truths = [colophon["regions"] for colophon in page["colophons"]]
-        regions = [[geometry.region_to_polygon(region)] for region in predictions.get(page_id, [])]
-        ious = [[geometry.iou(truth, region, page["width"], page["height"]) for region in regions] for truth in truths]
+        # Each region rasterised once, its overlaps with the others counted where their bounds meet.
+        width, height = page["width"], page["height"]
+        truths = [geometry.mask(colophon["regions"], width, height) for colophon in page["colophons"]]
+        regions = [
+            geometry.mask([geometry.region_to_polygon(region)], width, height)
+            for region in predictions.get(page_id, [])
+        ]
+        ious = [[geometry.mask_iou(truth, region) for region in regions] for truth in truths]
         best = [0.0] * len(truths)
         for row, _, value in geometry.match(ious):
             best[row] = value
