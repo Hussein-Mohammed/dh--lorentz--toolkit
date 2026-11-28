@@ -58,6 +58,34 @@ The two baselines:
   the text is folded: lower case, the transcription's abbreviation marks as plain letters (`ſ` s, `ꝑ` `ꝓ` p, `ꝗ`
   `ꝙ` q, `ꝛ` r, `ꝰ` us, `ꝯ` con, `⁊` et), combining marks dropped. The last lines when no line holds one.
 
+## Submitting
+
+Test's predictions go to the workshop's leaderboard, https://glsch-lorentz-workshop-leaderboard.hf.space. Its scoring
+service checks them as `check_submission` does, scores them against test's hidden answers with the same metric, puts
+the run on the task's leaderboard and answers with its score:
+
+```
+from lorentz_toolkit.submit import submission_summary, submit
+
+answer = submit(predictions, team="your team", task="colophons", description="Boxes around the last lines")
+print(submission_summary(answer))
+```
+
+The team's name is yours to choose: 2 to 40 letters (of any alphabet), digits, spaces, `-` or `_`, the same team
+whatever its case. Each run gets a name of its own, two words like `quiet-quill`, and its description, optional and up
+to 200 characters, says on the leaderboard what the run is. A refused submission raises `SubmissionError`, whose
+`problems` say why. A team may submit as often as it likes until Friday 11 December 2026 at 23:59 CET.
+
+From the command line:
+
+```
+dh--lorentz--toolkit submit colophons predictions.json --team "your team" --description "Boxes around the last lines"
+```
+
+Without the toolkit, the leaderboard's page has an upload form for the predictions' JSON file. The service sleeps when
+no one uses it: the first submission after a while waits a minute or two while it starts, and `submit` tries again by
+itself.
+
 ## The command line
 
 ```
@@ -68,7 +96,7 @@ dh--lorentz--toolkit evaluate colophons output/dev.json --folder colophons --jso
 
 `validate` checks a task's folder against the format the tasks share; `--answers <file>` checks the test answers
 too. `evaluate` scores dev's predictions by default (`--split`), or test's against the answers (`--answers <file>`),
-which only the organisers have.
+which only the organisers have. `submit` sends test's predictions to the leaderboard (see above).
 
 ## Tests
 

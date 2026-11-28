@@ -9,7 +9,7 @@ import pytest
 import lorentz_toolkit
 from lorentz_toolkit import cli, submit
 from lorentz_toolkit.submit import SubmissionError, submission_summary
-from stub import stub_service
+from stub import free_port, stub_service
 
 PREDICTIONS = {"0005": [{"box": [10, 154, 80, 30]}]}
 
@@ -35,12 +35,6 @@ ANSWER: dict[str, Any] = {
     "time": "2026-12-07T10:15:30+00:00",
     "score": {"value": 0.5, "higher_is_better": True, "diagnostics": DIAGNOSTICS},
 }
-
-
-def free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 def test_submit_sends_the_predictions_and_gives_the_answer() -> None:

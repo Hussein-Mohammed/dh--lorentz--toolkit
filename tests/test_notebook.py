@@ -27,12 +27,12 @@ def test_every_code_cell_parses() -> None:
 
 
 def test_the_notebook_runs_on_a_task(task: Task, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Its cells, the install cell left out, with the task's folder set after the cell that names it."""
+    """Its cells, the install and submit cells left out, with the task's folder set after the cell that names it."""
     monkeypatch.chdir(tmp_path)
     namespace: dict[str, Any] = {}
     for cell in cells("code"):
         tags = cell["metadata"].get("tags", [])
-        if "install" in tags:
+        if "install" in tags or "submit" in tags:
             continue
         exec(compile("".join(cell["source"]), f"cell {cell['id']}", "exec"), namespace)
         if "parameters" in tags:
@@ -40,3 +40,18 @@ def test_the_notebook_runs_on_a_task(task: Task, tmp_path: Path, monkeypatch: py
     predictions = json.loads((tmp_path / "predictions.json").read_text(encoding="utf-8"))
     assert list(predictions) == ["0005", "0006"]
     assert namespace["best"] in ("last-lines", "keywords")
+
+
+def test_the_last_cell_submits_test_predictions_as_the_team() -> None:
+    last = cells("code")[-1]
+    assert last["metadata"]["tags"] == ["submit"]
+    calls = [node for node in ast.walk(ast.parse("".join(last["source"]))) if isinstance(node, ast.Call)]
+    (call,) = [node for node in calls if getattr(node.func, "id", None) == "submit"]
+    assert [ast.unparse(argument) for argument in call.args] == ["predictions"]
+    assert {keyword.arg: ast.unparse(keyword.value) for keyword in call.keywords} == {
+        "team": "TEAM",
+        "task": "'colophons'",
+        "description": "f'Baseline: {best}'",
+    }
+    parameters = next(cell for cell in cells("code") if "parameters" in cell["metadata"].get("tags", []))
+    assert 'TEAM = "your team"' in "".join(parameters["source"])

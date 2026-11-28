@@ -2,6 +2,7 @@
 received."""
 
 import json
+import socket
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -46,3 +47,10 @@ def stub_service(*responses: tuple[int, Any]) -> Iterator[Stub]:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def free_port() -> int:
+    """A local port no one listens on."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
