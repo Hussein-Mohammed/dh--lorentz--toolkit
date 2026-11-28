@@ -124,10 +124,26 @@ def test_test_with_colophons(task: Task) -> None:
 
 def test_a_region_outside_its_page(task: Task) -> None:
     def move(pages: list[dict[str, Any]]) -> None:
-        pages[0]["colophons"][0]["region"][1] = [120, 154]
+        pages[0]["colophons"][0]["regions"][0][1] = [120, 154]
 
     edit_pages(task.folder / "dev" / "metadata.jsonl", move)
-    assert only_problem(task) == "dev, page 0003: colophon 1: its region goes outside the page."
+    assert only_problem(task) == "dev, page 0003: colophon 1: a region of its goes outside the page."
+
+
+@pytest.mark.parametrize(
+    ("regions", "problem"),
+    [
+        (None, "it has no regions"),
+        ([], "it has no regions"),
+        ([[[10, 10], [20, 10]]], "a region of its isn't a polygon of three points or more"),
+    ],
+)
+def test_a_colophon_without_proper_regions(task: Task, regions: Any, problem: str) -> None:
+    def replace(pages: list[dict[str, Any]]) -> None:
+        pages[0]["colophons"][0]["regions"] = regions
+
+    edit_pages(task.folder / "train" / "metadata.jsonl", replace)
+    assert only_problem(task) == f"train, page 0001: colophon 1: {problem}."
 
 
 def test_a_sample_submission_that_fails_its_check(task: Task) -> None:

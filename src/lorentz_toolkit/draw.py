@@ -39,7 +39,8 @@ def draw(
             _polyline(canvas, line["baseline"], scale, LINES, max(1, width // 2), closed=False)
     if truth:
         for colophon in page.get("colophons", []):
-            _polyline(canvas, colophon["region"], scale, TRUTH, width, closed=True)
+            for region in colophon["regions"]:
+                _polyline(canvas, region, scale, TRUTH, width, closed=True)
     for region in regions or []:
         _polyline(canvas, geometry.region_to_polygon(region), scale, REGIONS, width, closed=True)
     return image

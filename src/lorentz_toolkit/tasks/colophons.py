@@ -133,8 +133,8 @@ def evaluate(predictions: Predictions, answers: Answers) -> Score:
     by_feature: dict[tuple[str, str], list[float]] = defaultdict(list)
     n_predictions = 0
     for page_id, page in answers.items():
-        truths = [colophon["region"] for colophon in page["colophons"]]
-        regions = [geometry.region_to_polygon(region) for region in predictions.get(page_id, [])]
+        truths = [colophon["regions"] for colophon in page["colophons"]]
+        regions = [[geometry.region_to_polygon(region)] for region in predictions.get(page_id, [])]
         ious = [[geometry.iou(truth, region, page["width"], page["height"]) for region in regions] for truth in truths]
         best = [0.0] * len(truths)
         for row, _, value in geometry.match(ious):
@@ -313,7 +313,7 @@ def _region_problem(region: Any, width: int, height: int) -> str | None:
             return "its polygon isn't a list of [x, y] points"
         if len(polygon) < 3:
             return "a polygon of fewer than three points"
-    if geometry.area(geometry.region_to_polygon(region), width, height) == 0:
+    if geometry.area([geometry.region_to_polygon(region)], width, height) == 0:
         return f"entirely outside its page ({width} × {height} pixels)"
     return None
 
@@ -321,11 +321,13 @@ def _region_problem(region: Any, width: int, height: int) -> str | None:
 def _colophon_problems(colophons: Sequence[Mapping[str, Any]], width: Any, height: Any) -> list[str]:
     problems = []
     for number, colophon in enumerate(colophons, start=1):
-        region = colophon.get("region")
-        if not isinstance(region, list) or len(region) < 3:
-            problems.append(f"colophon {number}: its region isn't a polygon of three points or more")
-        elif not all(0 <= x <= width and 0 <= y <= height for x, y in region):
-            problems.append(f"colophon {number}: its region goes outside the page")
+        regions = colophon.get("regions")
+        if not isinstance(regions, list) or not regions:
+            problems.append(f"colophon {number}: it has no regions")
+        elif not all(isinstance(region, list) and len(region) >= 3 for region in regions):
+            problems.append(f"colophon {number}: a region of its isn't a polygon of three points or more")
+        elif not all(0 <= x <= width and 0 <= y <= height for region in regions for x, y in region):
+            problems.append(f"colophon {number}: a region of its goes outside the page")
     return problems
 
 

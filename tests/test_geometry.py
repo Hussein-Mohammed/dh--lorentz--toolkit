@@ -5,8 +5,9 @@ import pytest
 from lorentz_toolkit.geometry import area, box_to_polygon, iou, match, region_to_polygon
 
 
-def box(x: float, y: float, w: float, h: float) -> list[tuple[float, float]]:
-    return box_to_polygon([x, y, w, h])
+def box(x: float, y: float, w: float, h: float) -> list[list[tuple[float, float]]]:
+    """A region of one part, a box."""
+    return [box_to_polygon([x, y, w, h])]
 
 
 def test_a_box_covers_its_corners_inclusive() -> None:
@@ -35,7 +36,7 @@ def test_a_region_inside_one_of_twice_its_area_has_an_iou_of_half() -> None:
 def test_a_box_and_the_same_box_as_a_polygon_have_an_iou_of_1() -> None:
     as_box = region_to_polygon({"box": [5, 5, 30, 40]})
     as_polygon = region_to_polygon({"polygon": [[5, 5], [35, 5], [35, 45], [5, 45]]})
-    assert iou(as_box, as_polygon, 100, 100) == 1.0
+    assert iou([as_box], [as_polygon], 100, 100) == 1.0
 
 
 def test_a_region_partly_outside_the_page_is_clipped() -> None:
@@ -56,10 +57,30 @@ def test_fractional_coordinates_are_rounded_half_up() -> None:
 
 
 def test_triangles_against_a_box() -> None:
-    triangle = [(0, 0), (20, 0), (0, 20)]
+    triangle = [[(0, 0), (20, 0), (0, 20)]]
     value = iou(triangle, box(0, 0, 20, 20), 100, 100)
     assert 0.45 < value < 0.6
     assert iou(triangle, box(0, 0, 20, 20), 100, 100) == iou(box(0, 0, 20, 20), triangle, 100, 100)
+
+
+def test_a_region_in_two_parts_is_their_union() -> None:
+    parts = box(0, 0, 9, 9) + box(20, 0, 9, 9)
+    assert area(parts, 100, 100) == 200
+    assert iou(parts, box(0, 0, 29, 9), 100, 100) == pytest.approx(200 / 300)
+    assert iou(parts, box(0, 0, 9, 9), 100, 100) == 0.5
+    assert iou(box(0, 0, 29, 9), parts, 100, 100) == iou(parts, box(0, 0, 29, 9), 100, 100)
+
+
+def test_overlapping_parts_count_once() -> None:
+    parts = box(0, 0, 9, 9) + box(5, 0, 9, 9)
+    assert area(parts, 100, 100) == 150
+    assert iou(parts, box(0, 0, 14, 9), 100, 100) == 1.0
+
+
+def test_empty_regions() -> None:
+    assert area([], 100, 100) == 0
+    assert iou([], box(0, 0, 9, 9), 100, 100) == 0.0
+    assert iou([[]], box(0, 0, 9, 9), 100, 100) == 0.0
 
 
 def test_matching_takes_the_best_pairs_first() -> None:

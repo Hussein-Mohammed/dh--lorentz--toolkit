@@ -55,7 +55,7 @@ def colophon(first: int, last: int, **features: str) -> dict[str, Any]:
         "languages": ["lat"],
         "text": "Explicit liber.",
         "features": {**{feature: "no" for feature in FEATURES}, **features},
-        "region": [[x, y], [x + w, y], [x + w, y + h], [x, y + h]],
+        "regions": [[[x, y], [x + w, y], [x + w, y + h], [x, y + h]]],
         "box": [x, y, w, h],
         "lines": list(range(first, last + 1)),
         "lines_text": "\n".join(TEXTS[first : last + 1]),

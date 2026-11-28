@@ -1,7 +1,8 @@
 """Regions on a page: polygons and boxes, their overlap (IoU) and one-to-one matching.
 
 Regions are compared as the page's pixels they cover: each polygon is rasterised, its outline included, and clipped
-to the page (`0 <= x < width`, `0 <= y < height`). A box `[x, y, w, h]` is the polygon of its four corners.
+to the page (`0 <= x < width`, `0 <= y < height`). A box `[x, y, w, h]` is the polygon of its four corners. A region
+in several parts (a colophon running over columns) is a list of polygons, compared as their union.
 """
 
 import math
@@ -12,6 +13,7 @@ from PIL import Image, ImageChops, ImageDraw
 
 Point = tuple[float, float]
 Polygon = list[Point]
+Polygons = Sequence[Sequence[Sequence[float]]]
 Bounds = tuple[int, int, int, int]
 
 
@@ -28,17 +30,18 @@ def region_to_polygon(region: Mapping[str, Any]) -> Polygon:
     return [(x, y) for x, y in region["polygon"]]
 
 
-def area(polygon: Sequence[Sequence[float]], width: int, height: int) -> int:
-    """The number of the page's pixels the polygon covers."""
-    points = _pixels(polygon)
+def area(polygons: Polygons, width: int, height: int) -> int:
+    """The number of the page's pixels the polygons cover together."""
+    points = _pixels(polygons)
     bounds = _clip(_bounds(points), width, height)
     if bounds is None:
         return 0
     return _count(_mask(points, bounds))
 
 
-def iou(a: Sequence[Sequence[float]], b: Sequence[Sequence[float]], width: int, height: int) -> float:
-    """The intersection over union of two polygons on a page of `width` by `height` pixels; 0 when both are empty."""
+def iou(a: Polygons, b: Polygons, width: int, height: int) -> float:
+    """The intersection over union of two regions, each a list of polygons, on a page of `width` by `height` pixels;
+    0 when both are empty."""
     points_a, points_b = _pixels(a), _pixels(b)
     bounds_a, bounds_b = _bounds(points_a), _bounds(points_b)
     if bounds_a is None or bounds_b is None or not _overlap(bounds_a, bounds_b):
@@ -79,16 +82,16 @@ def match(ious: Sequence[Sequence[float]]) -> list[tuple[int, int, float]]:
     return pairs
 
 
-def _pixels(polygon: Sequence[Sequence[float]]) -> list[tuple[int, int]]:
+def _pixels(polygons: Polygons) -> list[list[tuple[int, int]]]:
     # Rounded half up here rather than by Pillow, whose handling of fractions isn't documented.
-    return [(math.floor(x + 0.5), math.floor(y + 0.5)) for x, y in polygon]
+    return [[(math.floor(x + 0.5), math.floor(y + 0.5)) for x, y in polygon] for polygon in polygons]
 
 
-def _bounds(points: Sequence[tuple[int, int]]) -> Bounds | None:
-    if not points:
+def _bounds(polygons: Sequence[Sequence[tuple[int, int]]]) -> Bounds | None:
+    xs = [x for polygon in polygons for x, _ in polygon]
+    ys = [y for polygon in polygons for _, y in polygon]
+    if not xs:
         return None
-    xs = [x for x, _ in points]
-    ys = [y for _, y in points]
     return min(xs), min(ys), max(xs), max(ys)
 
 
@@ -106,11 +109,14 @@ def _clip(bounds: Bounds | None, width: int, height: int) -> Bounds | None:
     return x0, y0, x1, y1
 
 
-def _mask(points: Sequence[tuple[int, int]], bounds: Bounds) -> Image.Image:
-    """The polygon's pixels within `bounds` (inclusive), as a one-bit image whose top left is the bounds' corner."""
+def _mask(polygons: Sequence[Sequence[tuple[int, int]]], bounds: Bounds) -> Image.Image:
+    """The polygons' pixels within `bounds` (inclusive), as a one-bit image whose top left is the bounds' corner."""
     x0, y0, x1, y1 = bounds
     mask = Image.new("1", (x1 - x0 + 1, y1 - y0 + 1), 0)
-    ImageDraw.Draw(mask).polygon([(x - x0, y - y0) for x, y in points], fill=255, outline=255)
+    canvas = ImageDraw.Draw(mask)
+    for polygon in polygons:
+        if polygon:
+            canvas.polygon([(x - x0, y - y0) for x, y in polygon], fill=255, outline=255)
     return mask
 
 

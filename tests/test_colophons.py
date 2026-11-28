@@ -9,6 +9,10 @@ from lorentz_toolkit.tasks import TASKS, Score, colophons
 from synthetic import TEXTS, Task, line, lines_box, page
 
 
+def polygon(box: list[int]) -> list[list[int]]:
+    return [list(point) for point in box_to_polygon(box)]
+
+
 def answer(manuscript: str, *boxes: list[int], features: list[dict[str, str]] | None = None) -> dict[str, Any]:
     """A page of 100 by 100 pixels with a colophon in each box."""
     features = features or [{} for _ in boxes]
@@ -17,8 +21,7 @@ def answer(manuscript: str, *boxes: list[int], features: list[dict[str, str]] | 
         "height": 100,
         "manuscript": manuscript,
         "colophons": [
-            {"region": [list(point) for point in box_to_polygon(box)], "features": feature}
-            for box, feature in zip(boxes, features, strict=True)
+            {"regions": [polygon(box)], "features": feature} for box, feature in zip(boxes, features, strict=True)
         ],
     }
 
@@ -123,6 +126,18 @@ def test_one_region_finds_one_colophon_only() -> None:
     answers = {"a": answer("m1", [0, 0, 9, 9], [10, 0, 9, 9])}
     d = colophons.evaluate({"a": boxes([0, 0, 19, 9])}, answers).diagnostics
     assert (d["true_positives"], d["false_positives"], d["misses"]) == (1, 0, 1)
+
+
+def test_a_colophon_in_two_regions_is_found_by_a_region_over_both() -> None:
+    page = {"width": 100, "height": 100, "manuscript": "m1"}
+    answers = {"a": {**page, "colophons": [{"regions": [polygon([0, 0, 9, 9]), polygon([20, 0, 9, 9])]}]}}
+    # 200 of the 300 pixels covered.
+    d = colophons.evaluate({"a": boxes([0, 0, 29, 9])}, answers).diagnostics
+    assert (d["true_positives"], d["false_positives"], d["misses"]) == (1, 0, 0)
+    assert d["mean_iou"] == pytest.approx(2 / 3)
+    # A region over one part only covers half the colophon: found at 0.5, not above.
+    d = colophons.evaluate({"a": boxes([20, 0, 9, 9])}, answers).diagnostics
+    assert (d["f1"], d["f1_iou_0.75"]) == (1.0, 0.0)
 
 
 def test_by_manuscript() -> None:
