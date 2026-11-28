@@ -24,6 +24,9 @@ METRIC = "f1_iou_0.5"
 THRESHOLD = 0.5
 OTHER_THRESHOLDS = (0.25, 0.75)
 
+# At most this many regions a page: pages hold one to three colophons, and the cap bounds scoring's cost.
+MAX_REGIONS = 20
+
 # The colophons' visual features, each "yes" or "no" ("maybe" too for `later_layer`).
 FEATURES = (
     "script_change",
@@ -95,7 +98,8 @@ def check_submission(predictions: Any, pages: Answers | Iterable[Page]) -> list[
     """The submission's problems, as sentences; none when it can be scored.
 
     `pages`: the split's pages by `id` (as `answers` gives them), or its pages as `load` gives them; each needs its
-    `width` and `height`. A page without predictions isn't a problem: its colophons count as missed.
+    `width` and `height`. A page without predictions isn't a problem: its colophons count as missed. A page with more
+    than `MAX_REGIONS` regions is one problem, its regions left unchecked.
     """
     if not isinstance(pages, Mapping):
         pages = {page["id"]: page for page in pages}
@@ -108,6 +112,9 @@ def check_submission(predictions: Any, pages: Answers | Iterable[Page]) -> list[
             continue
         if not isinstance(regions, list):
             problems.append(f"Page {page_id}: its regions aren't a list.")
+            continue
+        if len(regions) > MAX_REGIONS:
+            problems.append(f"Page {page_id}: {len(regions)} regions; at most {MAX_REGIONS} a page.")
             continue
         page = pages[page_id]
         for number, region in enumerate(regions, start=1):

@@ -231,6 +231,16 @@ def test_check_submission_refuses_other_shapes() -> None:
     assert "aren't a list" in colophons.check_submission({"a": {"box": [0, 0, 9, 9]}}, PAGES)[0]
 
 
+def test_check_submission_refuses_more_than_20_regions_a_page() -> None:
+    assert colophons.MAX_REGIONS == 20
+    assert colophons.check_submission({"a": boxes(*[[0, 0, 9, 9]] * 20)}, PAGES) == []
+    assert colophons.check_submission({"a": boxes(*[[0, 0, 9, 9]] * 35)}, PAGES) == [
+        "Page a: 35 regions; at most 20 a page."
+    ]
+    with pytest.raises(ValueError, match="35 regions; at most 20 a page"):
+        colophons.evaluate({"a": boxes(*[[0, 0, 9, 9]] * 35)}, {"a": answer("m1", [0, 0, 9, 9])})
+
+
 def test_valid_submissions_have_no_problems() -> None:
     assert colophons.check_submission({}, PAGES) == []
     assert colophons.check_submission({"a": []}, PAGES) == []

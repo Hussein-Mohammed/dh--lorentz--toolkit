@@ -28,7 +28,8 @@ python3 -m venv .venv
 Find the colophons: for every page, a region (a box or a polygon in the page image's pixels) for each colophon on
 it. A colophon is found when a region overlaps it by at least half (IoU ≥ 0.5), each region finding one colophon at
 most; methods are compared by F1 over all colophons. A colophon running over columns has several regions, compared
-as their union.
+as their union. A page takes at most 20 regions: pages hold one to three colophons, and every extra region counts as
+a false positive.
 
 With the task's folder unzipped as `colophons/`: load dev's pages, draw one with a baseline's regions, run the
 baseline on every page, score it on dev, and write the baseline's predictions for test.
