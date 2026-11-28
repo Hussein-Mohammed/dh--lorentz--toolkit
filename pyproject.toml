@@ -14,7 +14,8 @@ requires-python = ">=3.10"
 dependencies = ["pillow>=11.2"]
 
 [project.optional-dependencies]
-dev = ["pytest==9.2.0", "ruff==0.17.3"]
+space = ["fastapi==0.162.5", "uvicorn==0.54.0", "python-multipart==0.0.32", "huggingface_hub==2.5.0"]
+dev = ["dh--lorentz--toolkit[space]", "httpx==0.29.0", "pytest==9.2.0", "ruff==0.17.3"]
 
 [project.urls]
 Repository = "https://github.com/NWO-Vidi-MsPhys/dh--lorentz--toolkit"
@@ -28,11 +29,12 @@ include = ["lorentz_toolkit*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["space"]
 
 [tool.ruff]
 line-length = 120
 target-version = "py310"
-src = ["src", "tests"]
+src = ["src", "tests", "space"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
