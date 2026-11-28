@@ -11,7 +11,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Gleb Schmidt" }]
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["pillow>=9.0"]
 
 [project.optional-dependencies]
 dev = ["pytest==9.2.0", "ruff==0.17.3"]

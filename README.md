@@ -1,14 +1,18 @@
 # dh--lorentz--toolkit
 
-A toolkit for the workshop "Universal Access to Medieval Manuscripts" (7-11 December 2026, Lorentz Center, Leiden).
+A toolkit for the workshop "Universal Access to Medieval Manuscripts" (7-11 December 2026, Lorentz Center, Leiden):
+loading each task's data, drawing its pages, simple baselines, and the task's metric, the same that scores the
+leaderboard.
 
 ## Install
 
-With Python 3.10 or newer:
+With Python 3.10 or newer, from GitHub:
 
 ```
-pip install dh--lorentz--toolkit
+pip install git+https://github.com/NWO-Vidi-MsPhys/dh--lorentz--toolkit
 ```
+
+In a notebook (in Colab, say), the same with `%pip install`. The one dependency is Pillow.
 
 For development, from a clone:
 
@@ -16,6 +20,52 @@ For development, from a clone:
 python3 -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'
 ```
+
+## The colophon task
+
+Find the colophons: for every page, a region (a box or a polygon in the page image's pixels) for each colophon on
+it. A colophon is found when a region overlaps it by at least half (IoU ≥ 0.5), each region finding one colophon at
+most; methods are compared by F1 over all colophons. A colophon running over columns has several regions, compared
+as their union.
+
+With the task's folder unzipped as `colophons/`: load dev's pages, draw one with a baseline's regions, run the
+baseline on every page, score it on dev, and write the baseline's predictions for test.
+
+```python
+import json
+from lorentz_toolkit.draw import draw
+from lorentz_toolkit.tasks import colophons
+
+dev = colophons.load("colophons", "dev")
+draw(dev[0], regions=colophons.keywords(dev[0]))
+predictions = colophons.predict(dev, colophons.keywords)
+print(colophons.summary(colophons.evaluate(predictions, colophons.answers("colophons", "dev"))))
+json.dump(colophons.predict(colophons.load("colophons", "test"), colophons.keywords), open("predictions.json", "w"))
+```
+
+`evaluate` gives a `Score`: its `value` (F1 at IoU 0.5), `higher_is_better`, and `diagnostics`: precision, recall,
+F1 at IoU 0.25 and 0.75, the mean IoU per colophon, the counts, the scores by manuscript and the recall by each
+visual feature. `check_submission(predictions, pages)` lists a submission's problems. The notebook
+`notebooks/colophons.ipynb` goes through the same steps.
+
+The two baselines:
+- `last_lines`: a box around the page's last three lines, since colophons tend to close a text.
+- `keywords`: a box around each run of consecutive lines holding a colophon word (`explicit`, `expliciunt`, `finit`,
+  `finis`, `finitus`, `anno domini`, `amen`, `deo gracias`, `scripsit`, `scriptus`, `per manus`) as whole words, once
+  the text is folded: lower case, the transcription's abbreviation marks as plain letters (`ſ` s, `ꝑ` `ꝓ` p, `ꝗ`
+  `ꝙ` q, `ꝛ` r, `ꝰ` us, `ꝯ` con, `⁊` et), combining marks dropped. The last lines when no line holds one.
+
+## The command line
+
+```
+dh--lorentz--toolkit validate colophons colophons
+dh--lorentz--toolkit baseline colophons colophons --split dev --method keywords --output output/dev.json
+dh--lorentz--toolkit evaluate colophons output/dev.json --folder colophons --json output/dev-score.json
+```
+
+`validate` checks a task's folder against the format the tasks share; `--answers <file>` checks the test answers
+too. `evaluate` scores dev's predictions by default (`--split`), or test's against the answers (`--answers <file>`),
+which only the organisers have.
 
 ## Tests
 
