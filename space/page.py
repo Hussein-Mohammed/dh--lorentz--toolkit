@@ -36,6 +36,14 @@ button { justify-self: start; font: inherit; padding: 4px 14px; border: 0; borde
 pre { background: var(--soft); padding: 0.75rem; border-radius: 6px; white-space: pre-wrap; }
 ul.problems li { margin: 0.2rem 0; }
 a { color: var(--accent); }
+main > section:first-child h2 { margin-top: 0; }
+/* Narrow, as in the website's iframe: headers, run names and times wrap, so every column fits. */
+@media (max-width: 720px) {
+  body { padding: 8px; }
+  th, td { padding: 4px; }
+  th.number, td.when, td.run { white-space: normal; }
+  td.description { min-width: 7em; }
+}
 """
 
 
