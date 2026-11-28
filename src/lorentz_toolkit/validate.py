@@ -27,7 +27,9 @@ def validate(task: str, folder: str | Path, answers_file: str | Path | None = No
     description = _read_json(folder / "task.json")
     problems = _check_description(description, module)
 
-    pages_by_split: dict[str, list[dict[str, Any]]] = {}
+    # Only the ids are kept, and test's pages: a split's lines take far more memory than its file.
+    ids: Counter[str] = Counter()
+    test: list[dict[str, Any]] | None = None
     for split in SPLITS:
         if not (folder / split).is_dir():
             problems.append(f"The split {split!r} is missing.")
@@ -37,7 +39,9 @@ def validate(task: str, folder: str | Path, answers_file: str | Path | None = No
         except (OSError, ValueError) as error:
             problems.append(f"{split}: its pages can't be read ({error}).")
             continue
-        pages_by_split[split] = pages
+        ids.update(page["id"] for page in pages if "id" in page)
+        if split == "test":
+            test = pages
         for number, page in enumerate(pages, start=1):
             name = f"page {page['id']}" if "id" in page else f"record {number}"
             problems.extend(f"{split}, {name}: {problem}." for problem in module.check_page(page, split))
@@ -47,10 +51,8 @@ def validate(task: str, folder: str | Path, answers_file: str | Path | None = No
             if expected != len(pages):
                 problems.append(f"task.json gives {split} {expected} pages; it has {len(pages)}.")
 
-    ids = Counter(page["id"] for pages in pages_by_split.values() for page in pages if "id" in page)
     problems.extend(f"{count} pages have the id {page_id!r}." for page_id, count in sorted(ids.items()) if count > 1)
 
-    test = pages_by_split.get("test")
     sample = _read_json(folder / "sample_submission.json")
     if sample is None:
         problems.append("sample_submission.json is missing or isn't JSON.")
