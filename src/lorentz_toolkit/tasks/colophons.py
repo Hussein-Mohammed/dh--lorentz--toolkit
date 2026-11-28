@@ -27,6 +27,22 @@ OTHER_THRESHOLDS = (0.25, 0.75)
 # At most this many regions a page: pages hold one to three colophons, and the cap bounds scoring's cost.
 MAX_REGIONS = 20
 
+# The diagnostics shown to participants for a test score. Those by manuscript and by feature stay with the organisers:
+# shown, they would reveal how many colophons each group of test pages holds.
+PUBLIC_DIAGNOSTICS = (
+    "precision",
+    "recall",
+    "f1_iou_0.25",
+    "f1_iou_0.75",
+    "mean_iou",
+    "pages",
+    "colophons",
+    "predictions",
+    "true_positives",
+    "false_positives",
+    "misses",
+)
+
 # The colophons' visual features, each "yes" or "no" ("maybe" too for `later_layer`).
 FEATURES = (
     "script_change",

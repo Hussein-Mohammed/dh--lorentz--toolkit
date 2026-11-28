@@ -185,6 +185,14 @@ def test_the_score_is_plain_data() -> None:
     assert json.loads(json.dumps(score.to_dict()))["value"] == 1.0
 
 
+def test_the_public_diagnostics_are_the_overall_ones(task: Task) -> None:
+    answers = colophons.answers(task.folder, "test", answers_file=task.answers_file)
+    diagnostics = colophons.evaluate({"0005": boxes(lines_box(8, 9))}, answers).diagnostics
+    assert set(colophons.PUBLIC_DIAGNOSTICS) < set(diagnostics)
+    assert not {"by_manuscript", "recall_by_feature"} & set(colophons.PUBLIC_DIAGNOSTICS)
+    assert all(isinstance(diagnostics[name], (int, float)) for name in colophons.PUBLIC_DIAGNOSTICS)
+
+
 def test_the_score_on_the_synthetic_task(task: Task) -> None:
     answers = colophons.answers(task.folder, "test", answers_file=task.answers_file)
     predictions = {"0005": boxes(lines_box(8, 9)), "0006": boxes(lines_box(0, 1), lines_box(8, 9))}

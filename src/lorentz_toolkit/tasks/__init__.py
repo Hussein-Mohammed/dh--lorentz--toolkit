@@ -1,6 +1,6 @@
 """The workshop's tasks, one module each, with the same few functions: `load`, `answers`, `check_submission`,
-`evaluate`, `summary`, `predict`, `check_page` and `check_answers` for the validator, and its baselines in
-`BASELINES`."""
+`evaluate`, `summary`, `predict`, `check_page` and `check_answers` for the validator, its baselines in `BASELINES`,
+and in `PUBLIC_DIAGNOSTICS` the diagnostics participants see of a test score."""
 
 from dataclasses import asdict, dataclass, field
 from types import ModuleType
