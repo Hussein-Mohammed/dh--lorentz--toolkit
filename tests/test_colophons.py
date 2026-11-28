@@ -191,6 +191,7 @@ def test_the_public_diagnostics_are_the_overall_ones(task: Task) -> None:
     assert set(colophons.PUBLIC_DIAGNOSTICS) < set(diagnostics)
     assert not {"by_manuscript", "recall_by_feature"} & set(colophons.PUBLIC_DIAGNOSTICS)
     assert all(isinstance(diagnostics[name], (int, float)) for name in colophons.PUBLIC_DIAGNOSTICS)
+    assert set(colophons.LEADERBOARD_DIAGNOSTICS) <= set(colophons.PUBLIC_DIAGNOSTICS)
 
 
 def test_the_score_on_the_synthetic_task(task: Task) -> None:

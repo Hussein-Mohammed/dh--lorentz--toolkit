@@ -20,7 +20,9 @@ from lorentz_toolkit import geometry
 from lorentz_toolkit.tasks import Score
 
 NAME = "colophons"
+TITLE = "Find the colophons"
 METRIC = "f1_iou_0.5"
+HEADLINE = "F1 at IoU 0.5"
 THRESHOLD = 0.5
 OTHER_THRESHOLDS = (0.25, 0.75)
 
@@ -42,6 +44,8 @@ PUBLIC_DIAGNOSTICS = (
     "false_positives",
     "misses",
 )
+# Those the leaderboard shows beside the headline.
+LEADERBOARD_DIAGNOSTICS = ("precision", "recall")
 
 # The colophons' visual features, each "yes" or "no" ("maybe" too for `later_layer`).
 FEATURES = (
@@ -210,7 +214,7 @@ def summary(score: Score) -> str:
     d = score.diagnostics
     return "\n".join(
         [
-            f"F1 at IoU 0.5: {score.value:.4f} (higher is better)",
+            f"{HEADLINE}: {score.value:.4f} (higher is better)",
             f"precision {d['precision']:.4f}, recall {d['recall']:.4f}; "
             f"F1 at IoU 0.25 {d['f1_iou_0.25']:.4f}, at 0.75 {d['f1_iou_0.75']:.4f}; mean IoU {d['mean_iou']:.4f}",
             f"{d['pages']} pages, {d['colophons']} colophons, {d['predictions']} regions: "
