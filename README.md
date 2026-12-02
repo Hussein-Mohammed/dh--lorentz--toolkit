@@ -59,6 +59,85 @@ The two baselines:
   the text is folded: lower case, the transcription's abbreviation marks as plain letters (`ſ` s, `ꝑ` `ꝓ` p, `ꝗ`
   `ꝙ` q, `ꝛ` r, `ꝰ` us, `ꝯ` con, `⁊` et), combining marks dropped. The last lines when no line holds one.
 
+## Task "Beginnings"
+
+Find where texts begin, and identify them: for every page, a point `{"point": [x, y], "records": [id, ...]}` in the
+page image's pixels where each text begins, with up to three ids of the task's inventory of texts
+(`inventory.jsonl`), the best first, or none (`[]`) when the inventory doesn't hold the text. A point finds a beginning
+when it lies inside one of its boxes, inside or on the polygon of one of its lines, or within 1% of the page's height
+of either; each point finds one beginning at most and each beginning is found once at most, as many as can be.
+Methods are compared by F1 over all beginnings. A point's link is its first id, right when it is one of the records of
+the beginning the point found; links are compared by F1 too, with precision over the points given with ids and recall
+over the beginnings whose text is in the inventory, and recall at three ids beside it. Each has its own leaderboard.
+Ids are the inventory's numbers (`3716`, not `"3716"`). A page takes at most 20 points, and a point at most three ids.
+
+With the task's folder unzipped as `beginnings/`: load dev's pages, draw one with a baseline's points, run the
+baseline on every page, score it on dev, and write the baseline's predictions for test.
+
+```python
+import json
+from lorentz_toolkit.draw import draw
+from lorentz_toolkit.tasks import beginnings
+
+dev = beginnings.load("beginnings", "dev")
+incipits = beginnings.baselines("beginnings")["incipits"]
+draw(dev[0], points=incipits(dev[0]))
+predictions = beginnings.predict(dev, incipits)
+print(beginnings.summary(beginnings.evaluate(predictions, beginnings.answers("beginnings", "dev"))))
+json.dump(beginnings.predict(beginnings.load("beginnings", "test"), incipits), open("predictions.json", "w"))
+```
+
+`evaluate` gives a `Score`: its `value` (the beginnings' F1), `higher_is_better`, and `diagnostics`: the points'
+precision, recall and counts, and the links' precision, recall, F1 (`links_f1`) and recall at three, with their
+counts. `check_submission(predictions, pages, inventory=None)` lists a submission's problems, the ids checked against
+the inventory's when it's given (`inventory`, or the pages as `answers` gives them). `inventory(folder)` gives the
+inventory's records. The notebook `notebooks/beginnings.ipynb` goes through the same steps.
+
+The two baselines:
+- `rubrics`: a point at the start of each run of consecutive lines holding a rubric's word (`incipit`, `omelia`,
+  `homilia`, `sermo`, `lectio`, `tractatus`, `epistola`, `prologus`, `vita`, `passio`) as whole words, once folded as
+  the colophons' keywords are; without ids.
+- `incipits`: a point where a line, read with the next, opens as one of the inventory's incipits does: their first 80
+  characters, folded, with `v` as `u` and `j` as `i`, compared by the character trigrams they share (Dice's
+  similarity, at least 0.4, chosen on dev); at the line's start, or the line above's when that one holds a rubric's
+  word; linked to the three most similar records.
+
+## Task "Decorations"
+
+Find the described decorations: for every item, the description of a decoration, an answer `{"page": page_id, "box":
+[x, y, w, h]}` naming the page of the item's manuscript the decoration is on, with a box around it in the page
+image's pixels. The box may be left out. Methods are compared by the page accuracy, the share of the items whose page
+is right, and by the region accuracy, the share whose page is right and whose box overlaps the decoration's by at
+least half (IoU ≥ 0.5), boxes compared as the colophons' are. Each has its own leaderboard. An item without an answer
+counts as wrong. A run that uses RKD's photos, an optional extra some items have, says so in its description.
+
+With the task's folder unzipped as `decorations/`: load dev's items, draw an item's page with its decoration, run the
+baseline on every item, score it on dev, and write the baseline's predictions for test.
+
+```python
+import json
+from lorentz_toolkit.draw import draw
+from lorentz_toolkit.tasks import decorations
+
+dev = decorations.load("decorations", "dev")
+item = dev[0]
+draw(next(page for page in item["pages"] if page["id"] == item["page"]), truth=[item["box"]])
+predictions = decorations.predict(dev, decorations.random_page)
+print(decorations.summary(decorations.evaluate(predictions, decorations.answers("decorations", "dev"))))
+test = decorations.load("decorations", "test")
+json.dump(decorations.predict(test, decorations.random_page), open("predictions.json", "w"))
+```
+
+`load` gives each of dev's and test's items `pages`, its manuscript's pages in order, each with its image's path, and
+train's images with their descriptions. `evaluate` gives a `Score`: its `value` (the page accuracy),
+`higher_is_better`, and `diagnostics`: the region accuracy, the mean IoU on the right pages, a random page's expected
+accuracy and the counts. `check_submission(predictions, items)` lists a submission's problems. The notebook
+`notebooks/decorations.ipynb` goes through the same steps.
+
+The baseline:
+- `random`: a page of the item's manuscript drawn at random, the same for an item each time, with a box over its
+  middle, a tenth of the page's width and height in from each side: a floor to beat.
+
 ## Submission
 
 Predictions on `test` are submitted to the leaderboard: https://glsch-lorentz-workshop-leaderboard.hf.space
@@ -99,7 +178,7 @@ jq -n --slurpfile p predictions.json '{task: "colophons", team: "your team", des
 ```
 
 The answer is the JSON object `submit` returns. A refused submission is answered with status 422 (403 once submissions
-have closed, 413 over 10 MB) and its `problems`. `/api/leaderboard/colophons` gives the task's leaderboard as JSON.
+have closed, 413 over 10 MB) and its `problems`. `/api/leaderboard/<task>` gives the task's leaderboards as JSON.
 
 The service sleeps when not used. The first submission after a while waits a minute or two while it starts.
 `submit` tries again by itself; other clients should try again when the answer's status is 502, 503 or 504.

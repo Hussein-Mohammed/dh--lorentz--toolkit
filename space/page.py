@@ -1,6 +1,10 @@
-"""The Space's pages: each task's leaderboard with its upload form, the leaderboards alone for the workshop's
-website, and a submission's result. Everything a participant wrote is escaped."""
+"""The Space's pages: the leaderboards in tabs, one per subtask, each with its task's upload form behind a button; the
+tabs alone for the workshop's website; and a submission's result. Everything a participant wrote is escaped.
 
+A tab's address is its leaderboard's id (`/#decorations-region`, `/embed#beginnings-linking`). A few lines of script
+show one tab at a time; without them, the leaderboards follow one another, the tab bar linking to each."""
+
+from collections.abc import Callable
 from datetime import datetime
 from html import escape
 from typing import Any
@@ -33,54 +37,77 @@ label span { font-weight: 400; color: var(--muted); font-size: 0.9em; }
 input[type=text] { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; }
 button { justify-self: start; font: inherit; padding: 4px 14px; border: 0; border-radius: 4px;
   background: var(--accent); color: #fff; cursor: pointer; }
+/* The upload form, folded behind a button under the table. */
+details.submit { margin: 1rem 0; text-align: center; }
+details.submit > summary { display: inline-block; list-style: none; padding: 6px 22px; border-radius: 4px;
+  background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; user-select: none; }
+details.submit > summary::-webkit-details-marker { display: none; }
+details.submit > form { margin: 0.75rem auto 0; text-align: left; }
 pre { background: var(--soft); padding: 0.75rem; border-radius: 6px; white-space: pre-wrap; }
 ul.problems li { margin: 0.2rem 0; }
 a { color: var(--accent); }
 main > section:first-child h2 { margin-top: 0; }
+nav.tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 1rem 0 0.75rem; border-bottom: 1px solid var(--line); }
+nav.tabs a { padding: 6px 12px; margin-bottom: -1px; border: 1px solid transparent; border-bottom: 0;
+  border-radius: 6px 6px 0 0; color: var(--muted); text-decoration: none; }
+nav.tabs a:hover { color: var(--ink); }
+nav.tabs a[aria-current] { color: var(--ink); font-weight: 600; background: #fff; border-color: var(--line); }
+.tabbed section.tab > h2 { display: none; }
 /* Narrow, as in the website's iframe: headers, run names and times wrap, so every column fits. */
 @media (max-width: 720px) {
   body { padding: 8px; }
   th, td { padding: 4px; }
   th.number, td.when, td.run { white-space: normal; }
   td.description { min-width: 7em; }
+  nav.tabs a { padding: 4px 8px; }
 }
 """
 
+# One tab open at a time: the one the address names, or the first; a click on a tab changes the address in place.
+TABS = """
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll("nav.tabs a"));
+  if (!links.length) return;
+  function show(id) {
+    if (!links.some(function (link) { return link.hash === "#" + id; })) id = links[0].hash.slice(1);
+    links.forEach(function (link) {
+      var open = link.hash === "#" + id;
+      if (open) link.setAttribute("aria-current", "true"); else link.removeAttribute("aria-current");
+      document.getElementById(link.hash.slice(1)).hidden = !open;
+    });
+  }
+  links.forEach(function (link) {
+    link.addEventListener("click", function (event) {
+      event.preventDefault();
+      history.replaceState(null, "", link.hash);
+      show(link.hash.slice(1));
+    });
+  });
+  window.addEventListener("hashchange", function () { show(location.hash.slice(1)); });
+  document.documentElement.classList.add("tabbed");
+  show(location.hash.slice(1));
+})();
+"""
 
-def index(boards: list[dict[str, Any]], closes: datetime | None, is_open: bool) -> str:
-    """The main page: per task, its leaderboard and its upload form, and how to submit from the notebook."""
-    sections = []
-    for board in boards:
-        task = escape(board["task"])
-        how = (
-            f"<p>Submit from the task's notebook, whose last cell sends test's predictions (<code>submit(predictions, "
-            f'team="your team", task="{task}", description="what this run is")</code>), from the command line '
-            f'(<code>dh--lorentz--toolkit submit {task} predictions.json --team "your team"</code>), or with this '
-            "form:</p>"
-            f"{_form(board['task'])}"
-            if is_open
-            else ""
-        )
-        sections.append(
-            f'<section id="{task}"><h2>{escape(board["title"])} <span class="muted">({task})</span></h2>'
-            f"{_table(board)}{how}</section>"
-        )
-    if not boards:
-        sections.append("<p>No task is open yet.</p>")
+
+def index(tasks: list[dict[str, Any]], is_open: bool) -> str:
+    """The main page: a tab per leaderboard, each with its task's upload form behind a button, while submissions are
+    open."""
+
+    def form(task: dict[str, Any]) -> str:
+        return f'<details class="submit"><summary>Submit</summary>{_form(task["task"])}</details>' if is_open else ""
+
     return _document(
         "Leaderboard",
-        "<h1>Universal Access to Medieval Manuscripts: the leaderboard</h1>"
-        '<p class="muted">Lorentz Center, Leiden, 7-11 December 2026.</p>'
-        f"<p>{_closing(closes, is_open)} A team submits as often as it likes. Every run is scored on all of test "
-        "with the toolkit's own metric, the one participants run on dev, and ranked by its headline score; ties go "
-        "to the earlier run.</p>" + "".join(sections),
+        "<h1>Leaderboard</h1>"
+        '<p class="muted">Universal Access to Medieval Manuscripts<br>Lorentz Center, Leiden, 7-11 December 2026.</p>'
+        + _tabs(tasks, form),
     )
 
 
-def embed(boards: list[dict[str, Any]]) -> str:
-    """The leaderboards alone, for the workshop's website."""
-    sections = [f"<section><h2>{escape(board['title'])}</h2>{_table(board)}</section>" for board in boards]
-    return _document("Leaderboard", "".join(sections) or "<p>No task is open yet.</p>")
+def embed(tasks: list[dict[str, Any]]) -> str:
+    """The tabs alone, for the workshop's website."""
+    return _document("Leaderboard", _tabs(tasks, lambda task: ""))
 
 
 def result(summary: str | None = None, problems: list[str] | None = None) -> str:
@@ -97,6 +124,22 @@ def not_found(message: str) -> str:
     return _document("Not found", f'<p>{escape(message)}</p><p><a href="./">The leaderboard</a></p>')
 
 
+def _tabs(tasks: list[dict[str, Any]], after: Callable[[dict[str, Any]], str]) -> str:
+    """The tab bar and a section per leaderboard, `after(task)` below each table; the script that shows one at a
+    time."""
+    boards = [(task, board) for task in tasks for board in task["leaderboards"]]
+    if not boards:
+        return "<p>No task is open yet.</p>"
+    links = "".join(f'<a href="#{escape(board["id"])}">{escape(board["title"])}</a>' for _, board in boards)
+    sections = []
+    for task, board in boards:
+        sections.append(
+            f'<section id="{escape(board["id"])}" class="tab"><h2>{escape(board["title"])}</h2>'
+            f"{_table(board)}{after(task)}</section>"
+        )
+    return f'<nav class="tabs" aria-label="Leaderboards">{links}</nav>{"".join(sections)}<script>{TABS}</script>'
+
+
 def _document(title: str, body: str) -> str:
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
@@ -109,11 +152,10 @@ def _table(board: dict[str, Any]) -> str:
     if not board["runs"]:
         return '<p class="muted">No runs yet.</p>'
     better = "higher" if board["higher_is_better"] else "lower"
-    columns = [name.replace("_", " ").capitalize() for name in board["columns"]]
     head = (
         '<tr><th class="number">#</th><th>Team</th><th>Run</th><th>Description</th><th>Time (CET)</th>'
-        f'<th class="number" title="{better} is better">{escape(board["headline"])}</th>'
-        + "".join(f'<th class="number">{escape(column)}</th>' for column in columns)
+        f'<th class="number" title="{better} is better">{escape(board["label"])}</th>'
+        + "".join(f'<th class="number">{escape(column["label"])}</th>' for column in board["columns"])
         + "</tr>"
     )
     rows = []
@@ -123,7 +165,7 @@ def _table(board: dict[str, Any]) -> str:
             f'<tr{baseline}><td class="number">{run["rank"]}</td><td>{escape(run["team"])}</td>'
             f'<td class="run">{escape(run["run"])}</td><td class="description">{escape(run["description"])}</td>'
             f'<td class="when">{_short_time(run["time"])}</td><td class="number">{_number(run["value"])}</td>'
-            + "".join(f'<td class="number">{_number(run[name])}</td>' for name in board["columns"])
+            + "".join(f'<td class="number">{_number(run[column["name"]])}</td>' for column in board["columns"])
             + "</tr>"
         )
     return f'<div class="board"><table><thead>{head}</thead><tbody>{"".join(rows)}</tbody></table></div>'
@@ -147,14 +189,6 @@ def closing_time(closes: datetime) -> str:
     """The closing time on Leiden's clock: `Friday 11 December 2026 at 23:59 CET`."""
     when = closes.astimezone(LEIDEN)
     return f"{when:%A} {when.day} {when:%B %Y} at {when:%H:%M} CET"
-
-
-def _closing(closes: datetime | None, is_open: bool) -> str:
-    if closes is None:
-        return "Submissions are open."
-    if is_open:
-        return f"Submissions are open until {closing_time(closes)}."
-    return f"Submissions closed on {closing_time(closes)}."
 
 
 def _short_time(time: str) -> str:

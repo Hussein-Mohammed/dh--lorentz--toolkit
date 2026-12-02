@@ -210,7 +210,6 @@ def test_the_public_diagnostics_are_the_overall_ones(task: Task) -> None:
     assert set(colophons.PUBLIC_DIAGNOSTICS) < set(diagnostics)
     assert not {"by_manuscript", "recall_by_feature"} & set(colophons.PUBLIC_DIAGNOSTICS)
     assert all(isinstance(diagnostics[name], (int, float)) for name in colophons.PUBLIC_DIAGNOSTICS)
-    assert set(colophons.LEADERBOARD_DIAGNOSTICS) <= set(colophons.PUBLIC_DIAGNOSTICS)
 
 
 def test_the_score_on_the_synthetic_task(task: Task) -> None:
@@ -303,20 +302,6 @@ def test_last_lines_uses_the_baseline_when_a_line_has_no_polygon() -> None:
 
 
 @pytest.mark.parametrize(
-    ("text", "folded"),
-    [
-        ("Explicit", "explicit"),
-        ("Ex̾plicit", "explicit"),
-        ("ſcripſit ꝑ manus", "scripsit p manus"),
-        ("⁊ ꝓ ꝗ ꝙ ꝛ ꝰ ꝯ", "et p q q r us con"),
-        ("Fínitꝰ ẽ", "finitus e"),
-    ],
-)
-def test_fold(text: str, folded: str) -> None:
-    assert colophons.fold(text) == folded
-
-
-@pytest.mark.parametrize(
     ("text", "found"),
     [
         ("Ex̾plicit liber", True),
@@ -350,7 +335,7 @@ def test_keywords_falls_back_to_the_last_lines() -> None:
 
 def test_predict_gives_every_page_in_the_submission_format(task: Task) -> None:
     pages = colophons.load(task.folder, "test")
-    for method in colophons.BASELINES.values():
+    for method in colophons.baselines(task.folder).values():
         predictions = colophons.predict(pages, method)
         assert list(predictions) == ["0005", "0006"]
         assert colophons.check_submission(predictions, pages) == []

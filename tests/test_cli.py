@@ -44,7 +44,7 @@ def test_evaluate_on_dev(task: Task, tmp_path: Path, capsys: pytest.CaptureFixtu
     )
     out = capsys.readouterr().out
     # The keywords find dev's first colophon (lines 8 and 9), and only half its second (lines 6 to 9): IoU 0.46.
-    assert out.startswith("F1 at IoU 0.5: 0.5000 (higher is better)\n")
+    assert out.startswith("Colophons, F1 at IoU 0.5: 0.5000 (higher is better)\n")
     assert "2 pages, 2 colophons, 2 boxes: 1 found, 1 false positives, 1 missed" in out
     written = json.loads(scores.read_text(encoding="utf-8"))
     assert written["value"] == 0.5
@@ -72,3 +72,38 @@ def test_evaluate_needs_the_answers_or_a_split_but_not_both(task: Task, tmp_path
         cli.main([*arguments, "--split", "dev", "--answers", str(task.answers_file)])
     with pytest.raises(SystemExit):
         cli.main([*arguments, "--split", "test"])
+
+
+def test_baseline_names_the_tasks_baselines_when_the_method_isnt_one(
+    task: Task, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    arguments = ["baseline", "colophons", str(task.folder), "--split", "dev", "--method", "rubrics"]
+    assert cli.main([*arguments, "--output", str(tmp_path / "p.json")]) == 2
+    assert capsys.readouterr().err == (
+        "The task colophons has no baseline 'rubrics'; its baselines: last-lines, keywords.\n"
+    )
+
+
+def test_the_beginnings_baseline_and_score_on_dev(
+    beginnings_task: Task, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = tmp_path / "dev.json"
+    arguments = ["baseline", "beginnings", str(beginnings_task.folder), "--split", "dev", "--method", "incipits"]
+    assert cli.main([*arguments, "--output", str(output)]) == 0
+    capsys.readouterr()
+    assert cli.main(["evaluate", "beginnings", str(output), "--folder", str(beginnings_task.folder)]) == 0
+    assert capsys.readouterr().out.splitlines()[:2] == [
+        "Beginnings — identification, F1: 0.6667 (higher is better)",
+        "Beginnings — linking, F1: 0.6667 (higher is better)",
+    ]
+
+
+def test_the_decorations_baseline_and_score_on_dev(
+    decorations_task: Task, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = tmp_path / "dev.json"
+    arguments = ["baseline", "decorations", str(decorations_task.folder), "--split", "dev", "--method", "random"]
+    assert cli.main([*arguments, "--output", str(output)]) == 0
+    assert capsys.readouterr().out == f"2 items' predictions written to {output}\n"
+    assert cli.main(["evaluate", "decorations", str(output), "--folder", str(decorations_task.folder)]) == 0
+    assert capsys.readouterr().out.startswith("Decorations — location, Page accuracy: ")

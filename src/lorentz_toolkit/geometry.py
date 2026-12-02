@@ -1,8 +1,10 @@
-"""Boxes on a page: their overlap (IoU) and one-to-one matching.
+"""Boxes on a page: their overlap (IoU) and one-to-one matching; and points: whether one lies in a box or a polygon,
+and how far from it.
 
 A box `[x, y, w, h]` covers the page's pixels from its top left corner `(x, y)` to its bottom right `(x + w, y + h)`,
 both included, the corners rounded half up and the box clipped to the page (`0 <= x < width`, `0 <= y < height`).
-Overlaps are counted in whole pixels, so a score is the same on every machine.
+Overlaps are counted in whole pixels, so a score is the same on every machine. Points are compared with boxes and
+polygons as they are given, edges included.
 """
 
 import math
@@ -66,6 +68,56 @@ def match(ious: Sequence[Sequence[float]]) -> list[tuple[int, int, float]]:
             columns.add(column)
             pairs.append((row, column, -negative))
     return pairs
+
+
+def in_box(point: Sequence[float], box: Sequence[float]) -> bool:
+    """Whether the point lies inside the box `[x, y, w, h]` or on its edges."""
+    px, py = point
+    x, y, w, h = box
+    return x <= px <= x + w and y <= py <= y + h
+
+
+def distance_to_box(point: Sequence[float], box: Sequence[float]) -> float:
+    """How far the point lies from the box `[x, y, w, h]`: 0 inside it or on its edges."""
+    px, py = point
+    x, y, w, h = box
+    return math.hypot(max(x - px, 0, px - x - w), max(y - py, 0, py - y - h))
+
+
+def in_polygon(point: Sequence[float], polygon: Sequence[Sequence[float]]) -> bool:
+    """Whether the point lies inside the polygon (its points in order, the last joined to the first) or on its
+    edges."""
+    px, py = point
+    inside = False
+    for (x0, y0), (x1, y1) in _edges(polygon):
+        on_line = (x1 - x0) * (py - y0) == (y1 - y0) * (px - x0)
+        if on_line and min(x0, x1) <= px <= max(x0, x1) and min(y0, y1) <= py <= max(y0, y1):
+            return True
+        # An edge crossing the horizontal line through the point, to its right, flips inside and outside.
+        if (y0 > py) != (y1 > py) and px < x0 + (py - y0) * (x1 - x0) / (y1 - y0):
+            inside = not inside
+    return inside
+
+
+def distance_to_polygon(point: Sequence[float], polygon: Sequence[Sequence[float]]) -> float:
+    """How far the point lies from the polygon: 0 inside it or on its edges; infinite for a polygon without points."""
+    if in_polygon(point, polygon):
+        return 0.0
+    px, py = point
+    return min(
+        (_distance_to_segment(px, py, x0, y0, x1, y1) for (x0, y0), (x1, y1) in _edges(polygon)), default=math.inf
+    )
+
+
+def _edges(polygon: Sequence[Sequence[float]]) -> list[tuple[Sequence[float], Sequence[float]]]:
+    return [(polygon[index], polygon[(index + 1) % len(polygon)]) for index in range(len(polygon))]
+
+
+def _distance_to_segment(px: float, py: float, x0: float, y0: float, x1: float, y1: float) -> float:
+    dx, dy = x1 - x0, y1 - y0
+    length = dx * dx + dy * dy
+    share = 0.0 if length == 0 else min(max(((px - x0) * dx + (py - y0) * dy) / length, 0.0), 1.0)
+    return math.hypot(px - x0 - share * dx, py - y0 - share * dy)
 
 
 def _round(value: float) -> int:

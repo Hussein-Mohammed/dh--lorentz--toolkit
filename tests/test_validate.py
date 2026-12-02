@@ -37,7 +37,7 @@ def test_task_json_missing(task: Task) -> None:
     assert only_problem(task) == "task.json is missing or isn't JSON."
 
 
-@pytest.mark.parametrize("key", ["name", "version", "metric", "higher_is_better", "splits"])
+@pytest.mark.parametrize("key", ["name", "version", "higher_is_better", "splits"])
 def test_task_json_without_a_key(task: Task, key: str) -> None:
     edit_task_json(task, **{key: None})
     assert only_problem(task) == f"task.json has no {key!r}."
@@ -50,7 +50,33 @@ def test_task_json_naming_another_task(task: Task) -> None:
 
 def test_task_json_naming_another_metric(task: Task) -> None:
     edit_task_json(task, metric="accuracy")
-    assert "names the metric 'accuracy'" in only_problem(task)
+    assert only_problem(task) == "task.json names the metric 'accuracy', not 'f1_iou_0.5'."
+
+
+def test_task_json_without_a_metric(task: Task) -> None:
+    edit_task_json(task, metric=None)
+    assert only_problem(task) == "task.json has no 'metric' or 'metrics'."
+
+
+@pytest.mark.parametrize("metrics", [["f1_iou_0.5"], {"colophons": "f1_iou_0.5"}])
+def test_task_json_with_metrics_as_a_list_or_a_mapping(task: Task, metrics: Any) -> None:
+    edit_task_json(task, metric=None, metrics=metrics)
+    assert validate("colophons", task.folder) == []
+    edit_task_json(task, metric="f1_iou_0.5")
+    assert validate("colophons", task.folder) == []
+
+
+@pytest.mark.parametrize(
+    ("metrics", "problem"),
+    [
+        (["f1_iou_0.5", "recall"], "task.json names the metrics ['f1_iou_0.5', 'recall'], not ['f1_iou_0.5']."),
+        ({"colophons": "f1"}, "task.json names the metrics ['f1'], not ['f1_iou_0.5']."),
+        ("f1_iou_0.5", "task.json's metrics aren't a list or a mapping."),
+    ],
+)
+def test_task_json_with_wrong_metrics(task: Task, metrics: Any, problem: str) -> None:
+    edit_task_json(task, metrics=metrics)
+    assert only_problem(task) == problem
 
 
 def test_task_json_with_wrong_split_sizes(task: Task) -> None:
@@ -85,7 +111,7 @@ def test_a_file_name_other_than_the_id(task: Task) -> None:
 def test_two_pages_with_one_id(task: Task) -> None:
     edit_pages(task.folder / "test" / "metadata.jsonl", lambda pages: pages.append(dict(pages[0])))
     edit_task_json(task, splits={"train": 2, "dev": 2, "test": 3})
-    assert only_problem(task) == "2 pages have the id '0005'."
+    assert only_problem(task) == "2 records have the id '0005'."
 
 
 def test_two_splits_sharing_an_id(task: Task) -> None:
@@ -93,7 +119,7 @@ def test_two_splits_sharing_an_id(task: Task) -> None:
     edit_pages(
         task.folder / "dev" / "metadata.jsonl", lambda pages: pages[0].update(id="0001", file_name="images/0001.jpg")
     )
-    assert only_problem(task) == "2 pages have the id '0001'."
+    assert only_problem(task) == "2 records have the id '0001'."
 
 
 def test_an_image_missing(task: Task) -> None:
