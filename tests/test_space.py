@@ -1,5 +1,6 @@
 import json
 import random
+import re
 import threading
 import time
 from collections.abc import Iterator
@@ -42,6 +43,11 @@ def make_service(folder: Path, clock: Clock, seed: int = 0) -> Service:
 def client(folder: Path, clock: Clock) -> Iterator[TestClient]:
     with TestClient(create_app(service=make_service(folder, clock))) as client:
         yield client
+
+
+def runs(client: TestClient, task: str = "colophons") -> list[dict[str, Any]]:
+    """The runs on the task's first leaderboard."""
+    return client.get(f"/api/leaderboard/{task}").json()["leaderboards"][0]["runs"]
 
 
 def stored(folder: Path, task: str = "colophons") -> list[dict[str, Any]]:
@@ -166,7 +172,7 @@ def test_a_description_is_cleaned_stored_shown_and_escaped(client: TestClient, f
     answer = client.post("/api/submit", json=body(description=description)).json()
     assert answer["description"] == "Boxes <b>around</b> the last lines"
     assert stored(folder)[0]["description"] == "Boxes <b>around</b> the last lines"
-    assert client.get("/api/leaderboard/colophons").json()["runs"][0]["description"] == answer["description"]
+    assert runs(client)[0]["description"] == answer["description"]
     for path in ("/", "/embed"):
         text = client.get(path).text
         assert "Boxes &lt;b&gt;around&lt;/b&gt; the last lines" in text
@@ -182,8 +188,7 @@ def test_teams_are_compared_regardless_of_case_and_spacing(client: TestClient, c
     clock.advance()
     second = client.post("/api/submit", json=body(HALF, team=" scriptorium bonum ")).json()
     assert first["team"] == second["team"] == "Scriptorium  Bonum"
-    runs = client.get("/api/leaderboard/colophons").json()["runs"]
-    assert [run["team"] for run in runs] == ["Scriptorium  Bonum"] * 2
+    assert [run["team"] for run in runs(client)] == ["Scriptorium  Bonum"] * 2
 
 
 def test_runs_sent_at_once_get_distinct_names(folder: Path, clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -206,15 +211,22 @@ def test_runs_sent_at_once_get_distinct_names(folder: Path, clock: Clock, monkey
 # The leaderboard
 
 
-def test_the_leaderboard_ranks_by_the_headline_ties_to_the_earlier_run(client: TestClient, clock: Clock) -> None:
+def test_the_leaderboard_ranks_by_its_score_ties_to_the_earlier_run(client: TestClient, clock: Clock) -> None:
     for team, predictions in (("Alpha", PERFECT), ("Beta", HALF), ("Gamma", PERFECT)):
         client.post("/api/submit", json=body(predictions, team=team))
         clock.advance()
-    board = client.get("/api/leaderboard/colophons").json()
-    assert board["title"] == "Find the colophons"
-    assert board["headline"] == "F1 at IoU 0.5"
-    assert board["higher_is_better"] is True
-    assert board["columns"] == ["precision", "recall"]
+    task = client.get("/api/leaderboard/colophons").json()
+    assert set(task) == {"task", "title", "leaderboards"}
+    assert (task["task"], task["title"]) == ("colophons", "Find the colophons")
+    (board,) = task["leaderboards"]
+    assert {key: value for key, value in board.items() if key != "runs"} == {
+        "id": "colophons",
+        "title": "Colophons",
+        "metric": "f1_iou_0.5",
+        "label": "F1 at IoU 0.5",
+        "higher_is_better": True,
+        "columns": [{"name": "precision", "label": "Precision"}, {"name": "recall", "label": "Recall"}],
+    }
     assert [(run["rank"], run["team"], run["value"]) for run in board["runs"]] == [
         (1, "Alpha", 1.0),
         (2, "Gamma", 1.0),
@@ -225,31 +237,89 @@ def test_the_leaderboard_ranks_by_the_headline_ties_to_the_earlier_run(client: T
     assert set(board["runs"][0]) == {"rank", "team", "run", "description", "time", "value", "precision", "recall"}
 
 
-def test_lower_is_better_reverses_the_order(tmp_path: Path, clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A task whose headline is the number of regions given, lower better."""
+def test_the_colophons_stored_runs_rank_as_before(folder: Path, clock: Clock) -> None:
+    """Runs saved before the leaderboards were per subtask, kept with their score, value and diagnostics."""
+    diagnostics = {name: 0.5 for name in colophons.PUBLIC_DIAGNOSTICS}
+    for minute, (name, value, recall) in enumerate((("calm-reed", 0.25, 0.2), ("bold-owl", 0.75, 0.9))):
+        run = {
+            "task": "colophons",
+            "team": "baselines",
+            "run": name,
+            "description": f"Baseline: {name}",
+            "time": f"2026-12-01T10:0{minute}:00.000+00:00",
+            "toolkit": "0.1.0",
+            "score": {
+                "value": value,
+                "higher_is_better": True,
+                "diagnostics": {**diagnostics, "recall": recall, "by_manuscript": {}, "recall_by_feature": {}},
+            },
+            "seconds": 0.1,
+            "predictions": {},
+        }
+        path = folder / "submissions" / "colophons" / f"20261201T100{minute}00Z-{name}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(run), encoding="utf-8")
+    (board,) = make_service(folder, clock).leaderboard("colophons")["leaderboards"]
+    assert [(run["run"], run["value"], run["precision"], run["recall"]) for run in board["runs"]] == [
+        ("bold-owl", 0.75, 0.5, 0.9),
+        ("calm-reed", 0.25, 0.5, 0.2),
+    ]
+
+
+def two_boards(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, clock: Clock) -> Service:
+    """A task with two leaderboards: by the number of regions given, more better; by the pages given, fewer better,
+    the regions beside it. Its runs' scores keep a diagnostic hidden."""
     toy = SimpleNamespace(
         NAME="toy",
-        TITLE="Fewest regions",
-        LEADERBOARDS=(Leaderboard("toy", "Toy", "regions", "value", "Regions", (), False),),
-        PUBLIC_DIAGNOSTICS=("pages",),
+        TITLE="Regions and pages",
+        LEADERBOARDS=(
+            Leaderboard("toy-regions", "Toy — regions", "regions", "value", "Regions", ()),
+            Leaderboard("toy-pages", "Toy — pages", "pages", "pages", "Pages", (("regions", "Regions"),), False),
+        ),
+        PUBLIC_DIAGNOSTICS=("pages", "regions"),
         answers=lambda folder, split, answers_file=None: {"a": {}, "b": {}},
         check_submission=lambda predictions, answers: [],
         evaluate=lambda predictions, answers: Score(
-            float(sum(map(len, predictions.values()))), False, {"pages": len(predictions), "hidden": 1}
+            float(sum(map(len, predictions.values()))),
+            True,
+            {"pages": len(predictions), "regions": sum(map(len, predictions.values())), "hidden": 1},
         ),
     )
     monkeypatch.setitem(TASKS, "toy", toy)
     folder = store_folder(tmp_path)
     (folder / "answers" / "toy").mkdir()
     (folder / "answers" / "toy" / "test.jsonl").write_text("", encoding="utf-8")
-    service = make_service(folder, clock)
-    for team, predictions in (("Many", {"a": [1, 2, 3]}), ("Few", {"a": [1]}), ("Some", {"a": [1, 2]})):
+    return make_service(folder, clock)
+
+
+def test_every_run_is_ranked_on_each_leaderboard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, clock: Clock) -> None:
+    service = two_boards(monkeypatch, tmp_path, clock)
+    submitted = (
+        ("One", {"a": [1]}),
+        ("Many", {"a": [1, 2], "b": [3, 4]}),
+        ("Wide", {"a": [1], "b": [2]}),
+        ("Tall", {"a": [1, 2, 3, 4]}),
+    )
+    for team, predictions in submitted:
         answer = service.submit(body(predictions, team=team, task="toy"), "test")
-        assert answer["score"]["diagnostics"] == {"pages": 1}
+        assert set(answer["score"]["diagnostics"]) == {"pages", "regions"}
         clock.advance()
-    board = service.leaderboard("toy")
-    assert board["higher_is_better"] is False
-    assert [run["team"] for run in board["runs"]] == ["Few", "Some", "Many"]
+    regions, pages = service.leaderboard("toy")["leaderboards"]
+    # Ties go to the earlier run: Many before Tall, One before Tall.
+    assert [(run["team"], run["value"]) for run in regions["runs"]] == [
+        ("Many", 4.0),
+        ("Tall", 4.0),
+        ("Wide", 2.0),
+        ("One", 1.0),
+    ]
+    assert pages["higher_is_better"] is False
+    assert [(run["team"], run["value"], run["regions"]) for run in pages["runs"]] == [
+        ("One", 1, 1),
+        ("Tall", 1, 4),
+        ("Many", 2, 4),
+        ("Wide", 2, 2),
+    ]
+    assert [run["rank"] for run in pages["runs"]] == [1, 2, 3, 4]
 
 
 def test_times_in_leiden_time(client: TestClient) -> None:
@@ -269,7 +339,8 @@ def test_a_stored_team_name_holding_script_is_escaped(folder: Path, clock: Clock
             text = client.get(page).text
             assert "&lt;script&gt;alert(1)&lt;/script&gt;" in text
             assert "&lt;script&gt;alert(2)&lt;/script&gt;" in text
-            assert "<script>" not in text
+            assert "<script>alert" not in text
+            assert text.count("<script>") == 1  # the tabs' own
 
 
 def test_the_baselines_are_set_apart(client: TestClient) -> None:
@@ -380,7 +451,7 @@ def test_the_leaderboards_are_rebuilt_after_a_restart(folder: Path, clock: Clock
     clock.advance()
     answer = restarted.submit(body(team="SCRIPTORIUM"), "test")
     assert answer["team"] == "Scriptorium"
-    assert len({run["run"] for run in restarted.leaderboard("colophons")["runs"]}) == 3
+    assert len({run["run"] for run in restarted.leaderboard("colophons")["leaderboards"][0]["runs"]}) == 3
 
 
 def test_no_route_serves_the_answers(client: TestClient) -> None:
@@ -433,3 +504,50 @@ def test_submit_raises_with_the_problems(served: str, clock: Clock) -> None:
         submit(PERFECT, "Scriptorium", "colophons", url=served)
     assert raised.value.status == 403
     assert raised.value.problems == ["Submissions closed on Friday 11 December 2026 at 23:59 CET."]
+
+
+# The tabs
+
+
+def test_a_tab_per_leaderboard_each_with_its_tasks_form(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, clock: Clock
+) -> None:
+    service = two_boards(monkeypatch, tmp_path, clock)
+    service.submit(body(team="Scriptorium"), "test")
+    with TestClient(create_app(service=service)) as client:
+        text = client.get("/").text
+    assert "ranked on each of its task's leaderboards" in text
+    nav = re.search(r'<nav class="tabs"[^>]*>(.*?)</nav>', text).group(1)
+    assert re.findall(r'<a href="#([\w-]+)">([^<]+)</a>', nav) == [
+        ("colophons", "Colophons"),
+        ("toy-regions", "Toy — regions"),
+        ("toy-pages", "Toy — pages"),
+    ]
+    sections = dict(re.findall(r'<section id="([\w-]+)" class="tab">(.*?)</section>', text))
+    assert list(sections) == ["colophons", "toy-regions", "toy-pages"]
+    # Every tab shows, until the script hides all but one: without it, they follow one another.
+    assert not re.search(r"<section[^>]*hidden", text)
+    assert "Ranked by Pages, lower is better." in sections["toy-pages"]
+    for tab, task in (("colophons", "colophons"), ("toy-regions", "toy"), ("toy-pages", "toy")):
+        assert f'<input type="hidden" name="task" value="{task}">' in sections[tab]
+        assert f'task="{task}"' in sections[tab]
+    assert "<table>" in sections["colophons"]
+    assert "No runs yet." in sections["toy-pages"]
+
+
+def test_the_tabs_script_opens_the_tab_the_address_names_or_the_first(client: TestClient) -> None:
+    for path in ("/", "/embed"):
+        script = re.search(r"<script>(.*?)</script>", client.get(path).text, flags=re.DOTALL).group(1)
+        assert 'addEventListener("hashchange"' in script
+        assert "show(location.hash.slice(1))" in script
+        assert "links[0]" in script
+        assert "src=" not in script
+
+
+def test_embed_shows_the_tabs_without_forms(client: TestClient) -> None:
+    client.post("/api/submit", json=body())
+    text = client.get("/embed").text
+    assert '<nav class="tabs" aria-label="Leaderboards"><a href="#colophons">Colophons</a></nav>' in text
+    assert '<section id="colophons" class="tab">' in text
+    assert "<form" not in text
+    assert "<h1>" not in text

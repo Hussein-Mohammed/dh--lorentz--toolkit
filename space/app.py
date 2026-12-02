@@ -1,5 +1,5 @@
 """The workshop's scoring service: test's predictions checked and scored with the toolkit's own metric against the
-hidden answers, kept, and ranked on their task's leaderboard.
+hidden answers, kept, and ranked on each of their task's leaderboards.
 
 Settings from the environment: `DATASET` (the private dataset mirroring the store; empty, the store stays local),
 `HF_TOKEN` (the dataset's token), `DATA_DIR` (the store's folder), `CLOSES` (when submissions close, an ISO time),
@@ -27,7 +27,7 @@ import lorentz_toolkit
 import page
 from lorentz_toolkit.runs import run_name
 from lorentz_toolkit.submit import submission_summary
-from lorentz_toolkit.tasks import TASKS
+from lorentz_toolkit.tasks import TASKS, Leaderboard
 from store import Store
 
 logger = logging.getLogger(__name__)
@@ -140,7 +140,7 @@ class Service:
         return self.answer(run)
 
     def answer(self, run: dict[str, Any]) -> dict[str, Any]:
-        """What the team is told of its run: the headline and the diagnostics participants see."""
+        """What the team is told of its run: its score and the diagnostics participants see."""
         score = run["score"]
         public = TASKS[run["task"]].PUBLIC_DIAGNOSTICS
         return {
@@ -157,35 +157,13 @@ class Service:
         }
 
     def leaderboard(self, task: str) -> dict[str, Any]:
-        """The task's runs, best first by its headline, ties to the earlier run."""
+        """The task's leaderboards, each ranking every run of the task."""
         module = TASKS[task]
-        board = module.LEADERBOARDS[0]
-        columns = [name for name, _ in board.columns]
-        sign = -1 if self._higher_is_better(task) else 1
-        runs = sorted(self.runs[task], key=lambda run: (sign * run["score"]["value"], run["when"]))
         return {
             "task": task,
             "title": module.TITLE,
-            "headline": board.label,
-            "higher_is_better": self._higher_is_better(task),
-            "columns": columns,
-            "runs": [
-                {
-                    "rank": rank,
-                    "team": self.teams[fold(run["team"])],
-                    "run": run["run"],
-                    "description": run["description"],
-                    "time": run["time"],
-                    "value": run["score"]["value"],
-                    **{name: run["score"]["diagnostics"][name] for name in columns},
-                }
-                for rank, run in enumerate(runs, start=1)
-            ],
+            "leaderboards": [ranked(board, self.runs[task], self.teams) for board in module.LEADERBOARDS],
         }
-
-    def _higher_is_better(self, task: str) -> bool:
-        runs = self.runs[task]
-        return runs[0]["score"]["higher_is_better"] if runs else True
 
     def _add(self, run: dict[str, Any]) -> None:
         """A run on its leaderboard, without its predictions."""
@@ -196,6 +174,32 @@ class Service:
         entry["score"] = {**run["score"], "diagnostics": {name: diagnostics[name] for name in public}}
         entry["when"] = datetime.fromisoformat(run["time"])
         self.runs[run["task"]].append(entry)
+
+
+def ranked(board: Leaderboard, runs: list[dict[str, Any]], teams: dict[str, str]) -> dict[str, Any]:
+    """A leaderboard: the runs ranked by its score, best first, ties to the earlier run, with its columns."""
+    sign = -1 if board.higher_is_better else 1
+    ordered = sorted(runs, key=lambda run: (sign * board.value(run["score"]), run["when"]))
+    return {
+        "id": board.id,
+        "title": board.title,
+        "metric": board.metric,
+        "label": board.label,
+        "higher_is_better": board.higher_is_better,
+        "columns": [{"name": name, "label": label} for name, label in board.columns],
+        "runs": [
+            {
+                "rank": rank,
+                "team": teams[fold(run["team"])],
+                "run": run["run"],
+                "description": run["description"],
+                "time": run["time"],
+                "value": board.value(run["score"]),
+                **{name: run["score"]["diagnostics"][name] for name, _ in board.columns},
+            }
+            for rank, run in enumerate(ordered, start=1)
+        ],
+    }
 
 
 def fold(team: str) -> str:

@@ -13,7 +13,9 @@ short_description: Leaderboards of the workshop on medieval manuscripts
 
 The scoring service of the workshop "Universal Access to Medieval Manuscripts" (7-11 December 2026, Lorentz Center,
 Leiden). It scores each task's test predictions against the hidden answers with the metric of the workshop's
-toolkit, the same code participants run on dev, and ranks every run on the task's leaderboard.
+toolkit, the same code participants run on dev, and ranks every run on each of its task's leaderboards, one per
+subtask, each in a tab: the colophons (`colophons`); where texts begin, and which texts they are (`beginnings`:
+identification and linking); and the described decorations (`decorations`: location and region).
 
 To submit, from a task's notebook or with the toolkit installed:
 
