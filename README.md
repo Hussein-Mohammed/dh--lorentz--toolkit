@@ -22,7 +22,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'
 ```
 
-## The colophon task
+## Task "Colophons"
 
 Find the colophons: for every page, a box `{"box": [x, y, w, h]}` in the page image's pixels for each colophon on
 it. A colophon is found when a box overlaps it by at least half (IoU ≥ 0.5), each box finding one colophon at most
@@ -59,11 +59,12 @@ The two baselines:
   the text is folded: lower case, the transcription's abbreviation marks as plain letters (`ſ` s, `ꝑ` `ꝓ` p, `ꝗ`
   `ꝙ` q, `ꝛ` r, `ꝰ` us, `ꝯ` con, `⁊` et), combining marks dropped. The last lines when no line holds one.
 
-## Submitting
+## Submission
 
-Test's predictions go to the workshop's leaderboard, https://glsch-lorentz-workshop-leaderboard.hf.space. Its scoring
-service checks them as `check_submission` does, scores them against test's hidden answers with the same metric, puts
-the run on the task's leaderboard and answers with its score:
+Predictions on `test` are submitted to the leaderboard: https://glsch-lorentz-workshop-leaderboard.hf.space
+(also accessible through the [workshop's site](https://nwo-vidi-msphys.github.io/dh--lorentz--site/leaderboard/)).
+The submission is automatically checked using `check_submission` and scored against test's hidden answers with the
+metrics mentioned in the tasks' descriptions. If check and scoring succeed, the run's score appears on the leaderboard.
 
 ```
 from lorentz_toolkit.submit import submission_summary, submit
@@ -72,10 +73,15 @@ answer = submit(predictions, team="your team", task="colophons", description="Bo
 print(submission_summary(answer))
 ```
 
-The team's name is yours to choose: 2 to 40 letters (of any alphabet), digits, spaces, `-` or `_`, the same team
-whatever its case. Each run gets a name of its own, two words like `quiet-quill`, and its description, optional and up
-to 200 characters, says on the leaderboard what the run is. A refused submission raises `SubmissionError`, whose
-`problems` say why. A team may submit as often as it likes until Friday 11 December 2026 at 23:59 CET.
+By convention, teams are named after the tasks they work on unless another name is preferred.
+Names must be from 2 to 40 characters and may contain only letters of any alphabet, digits, spaces, `-` or `_`.
+
+Each run gets a name automatically; it may be accompanied by an optional description up to 200 characters. It can be
+used to indicate on the leaderboard the method used by that run.
+
+A refused submission raises `SubmissionError` with (hopefully) intuitive messages.
+Teams can submit as often as they like. They are encouraged, however, not to abuse this opportunity by tuning their
+approach against the hidden test. Submissions are open until the end of the workshop.
 
 From the command line:
 
@@ -83,9 +89,10 @@ From the command line:
 dh--lorentz--toolkit submit colophons predictions.json --team "your team" --description "Boxes around the last lines"
 ```
 
-Without the toolkit, the leaderboard's page has an upload form for the predictions' JSON file, and any language can
-post a submission to `/api/submit`: a JSON object with the task, the team, the description and the predictions. With
-`curl` and `jq`:
+A JSON file with predictions can also be submitted through the form on the leaderboard page or by sending a POST
+request to `/api/submit` with a JSON object with the task, the team, the description and the predictions.
+
+With `curl` and `jq`:
 
 ```
 jq -n --slurpfile p predictions.json '{task: "colophons", team: "your team", description: "Boxes around the last lines", predictions: $p[0]}' | curl -s -H "Content-Type: application/json" --data-binary @- https://glsch-lorentz-workshop-leaderboard.hf.space/api/submit
@@ -94,10 +101,10 @@ jq -n --slurpfile p predictions.json '{task: "colophons", team: "your team", des
 The answer is the JSON object `submit` returns. A refused submission is answered with status 422 (403 once submissions
 have closed, 413 over 10 MB) and its `problems`. `/api/leaderboard/colophons` gives the task's leaderboard as JSON.
 
-The service sleeps when no one uses it: the first submission after a while waits a minute or two while it starts.
+The service sleeps when not used. The first submission after a while waits a minute or two while it starts.
 `submit` tries again by itself; other clients should try again when the answer's status is 502, 503 or 504.
 
-## The command line
+## CLI
 
 ```
 dh--lorentz--toolkit validate colophons colophons
