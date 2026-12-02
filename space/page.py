@@ -133,11 +133,9 @@ def _tabs(tasks: list[dict[str, Any]], after: Callable[[dict[str, Any]], str]) -
     links = "".join(f'<a href="#{escape(board["id"])}">{escape(board["title"])}</a>' for _, board in boards)
     sections = []
     for task, board in boards:
-        better = "higher" if board["higher_is_better"] else "lower"
         sections.append(
             f'<section id="{escape(board["id"])}" class="tab"><h2>{escape(board["title"])}</h2>'
-            f'<p class="muted">Task <code>{escape(task["task"])}</code>: {escape(task["title"])}. Ranked by '
-            f"{escape(board['label'])}, {better} is better.</p>{_table(board)}{after(task)}</section>"
+            f"{_table(board)}{after(task)}</section>"
         )
     return f'<nav class="tabs" aria-label="Leaderboards">{links}</nav>{"".join(sections)}<script>{TABS}</script>'
 

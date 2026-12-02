@@ -392,7 +392,7 @@ def test_the_page(client: TestClient) -> None:
     assert "No runs yet." in text
     client.post("/api/submit", json=body())
     text = client.get("/").text
-    assert "Find the colophons" in text
+    assert "Find the colophons" not in text  # the tabs name the leaderboards; no line on the task above them
     assert '<h1>Leaderboard</h1><p class="muted">Universal Access to Medieval Manuscripts<br>Lorentz Center' in text
     # Nothing more than the heading above the tabs; the form folded behind its button under the table.
     assert "Submissions are open" not in text
@@ -528,7 +528,7 @@ def test_a_tab_per_leaderboard_each_with_its_tasks_form(
     assert list(sections) == ["colophons", "toy-regions", "toy-pages"]
     # Every tab shows, until the script hides all but one: without it, they follow one another.
     assert not re.search(r"<section[^>]*hidden", text)
-    assert "Ranked by Pages, lower is better." in sections["toy-pages"]
+    assert "Ranked by" not in text
     for tab, task in (("colophons", "colophons"), ("toy-regions", "toy"), ("toy-pages", "toy")):
         assert f'<input type="hidden" name="task" value="{task}">' in sections[tab]
         assert sections[tab].count("<summary>Submit</summary>") == 1
