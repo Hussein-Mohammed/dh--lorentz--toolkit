@@ -10,7 +10,7 @@ from synthetic import lines_box, make_task
 
 CLOSES = datetime(2026, 12, 11, 23, 59, tzinfo=timezone(timedelta(hours=1)))
 PERFECT = {"0005": [{"box": lines_box(8, 9)}], "0006": [{"box": lines_box(0, 1)}, {"box": lines_box(8, 9)}]}
-HALF = {"0006": [{"box": lines_box(0, 1)}]}  # one colophon of three found, by the one region: F1 0.5
+HALF = {"0006": [{"box": lines_box(0, 1)}]}  # one colophon of three found, by the one box: F1 0.5
 
 
 @dataclass

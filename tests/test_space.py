@@ -96,10 +96,10 @@ def test_a_run_without_the_toolkits_version(client: TestClient, folder: Path) ->
         (body(team=7), "Give the team's name."),
         (body(description="x" * 201), "The description has 201 characters; give 200 at most."),
         (body(description=5), "The description isn't text."),
-        (body({"0005": [{"box": [0, 0, 0, 5]}]}), "Page 0005, region 1: a box of zero width or height."),
-        (body({"0005": [{"box": [0, 0, 9, 9]}] * 21}), "Page 0005: 21 regions; at most 20 a page."),
+        (body({"0005": [{"box": [0, 0, 0, 5]}]}), "Page 0005, box 1: a box of zero width or height."),
+        (body({"0005": [{"box": [0, 0, 9, 9]}] * 21}), "Page 0005: 21 boxes; at most 20 a page."),
         (body({"0003": []}), "Page '0003' isn't one of the split's pages."),
-        (body([]), "The submission isn't a mapping of the pages' ids to their regions."),
+        (body([]), "The submission isn't a mapping of the pages' ids to their boxes."),
         ([], "The submission isn't a JSON object with its task, team, description and predictions."),
     ],
 )
@@ -428,7 +428,7 @@ def test_submit_raises_with_the_problems(served: str, clock: Clock) -> None:
     ]
     with pytest.raises(SubmissionError) as raised:
         submit({"0005": [{"box": [0, 0, 9, 9]}] * 21}, "Scriptorium", "colophons", url=served)
-    assert raised.value.problems == ["Page 0005: 21 regions; at most 20 a page."]
+    assert raised.value.problems == ["Page 0005: 21 boxes; at most 20 a page."]
     clock.time = CLOSES
     with pytest.raises(SubmissionError) as raised:
         submit(PERFECT, "Scriptorium", "colophons", url=served)

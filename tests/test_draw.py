@@ -20,7 +20,7 @@ def test_a_page_is_drawn_with_its_colophons(task: Task) -> None:
 
 def test_regions_and_lines_are_drawn_in_their_colours(task: Task) -> None:
     page = colophons.load(task.folder, "test")[0]
-    image = draw(page, regions=[{"box": [10, 10, 50, 50]}, {"polygon": [[0, 0], [50, 0], [0, 50]]}], lines=True)
+    image = draw(page, regions=[{"box": [10, 10, 50, 50]}, {"box": [0, 0, 30, 30]}], lines=True)
     assert {REGIONS, LINES} <= colours(image)
     assert TRUTH not in colours(image)
 
@@ -37,9 +37,9 @@ def test_a_tall_page_is_scaled_down_by_default(task: Task) -> None:
     assert draw(page).size == (600, 1000)
 
 
-def test_each_region_of_a_colophon_is_drawn(task: Task) -> None:
+def test_each_box_of_a_colophon_is_drawn(task: Task) -> None:
     page = colophons.load(task.folder, "dev")[0]
-    page["colophons"] = [{"regions": [[[5, 5], [40, 5], [40, 40], [5, 40]], [[60, 120], [95, 120], [95, 190]]]}]
+    page["colophons"] = [{"boxes": [[5, 5, 35, 35], [60, 120, 35, 70]]}]
     image = draw(page)
     assert image.getpixel((5, 20)) == TRUTH
     assert image.getpixel((95, 150)) == TRUTH

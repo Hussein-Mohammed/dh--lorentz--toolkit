@@ -4,13 +4,8 @@ from typing import Any
 
 import pytest
 
-from lorentz_toolkit.geometry import box_to_polygon
 from lorentz_toolkit.tasks import TASKS, Score, colophons
 from synthetic import TEXTS, Task, line, lines_box, page
-
-
-def polygon(box: list[int]) -> list[list[int]]:
-    return [list(point) for point in box_to_polygon(box)]
 
 
 def answer(manuscript: str, *boxes: list[int], features: list[dict[str, str]] | None = None) -> dict[str, Any]:
@@ -20,10 +15,13 @@ def answer(manuscript: str, *boxes: list[int], features: list[dict[str, str]] | 
         "width": 100,
         "height": 100,
         "manuscript": manuscript,
-        "colophons": [
-            {"regions": [polygon(box)], "features": feature} for box, feature in zip(boxes, features, strict=True)
-        ],
+        "colophons": [{"boxes": [box], "features": feature} for box, feature in zip(boxes, features, strict=True)],
     }
+
+
+def answer_in_parts(*parts: list[int]) -> dict[str, Any]:
+    """A page of 100 by 100 pixels with one colophon, a box for each of its parts."""
+    return {"width": 100, "height": 100, "manuscript": "m1", "colophons": [{"boxes": list(parts)}]}
 
 
 def boxes(*boxes: list[int]) -> list[dict[str, Any]]:
@@ -47,7 +45,7 @@ def test_answers_come_from_the_pages_for_dev(task: Task) -> None:
     answers = colophons.answers(task.folder, "dev")
     assert list(answers) == ["0003", "0004"]
     assert set(answers["0003"]) == {"width", "height", "manuscript", "colophons"}
-    assert answers["0003"]["colophons"][0]["box"] == lines_box(8, 9)
+    assert answers["0003"]["colophons"][0]["boxes"] == [lines_box(8, 9)]
 
 
 def test_answers_for_test_need_the_answers_file(task: Task) -> None:
@@ -66,8 +64,8 @@ def test_answers_for_test_need_the_answers_file(task: Task) -> None:
 def test_f1_precision_and_recall_with_a_miss_and_a_false_positive() -> None:
     answers = {
         "a": answer("m1", [0, 0, 9, 9]),  # found
-        "b": answer("m1", [50, 50, 9, 9]),  # a disjoint region: a false positive and a miss
-        "c": answer("m2", [0, 0, 9, 9]),  # no regions: a miss
+        "b": answer("m1", [50, 50, 9, 9]),  # a disjoint box: a false positive and a miss
+        "c": answer("m2", [0, 0, 9, 9]),  # no boxes: a miss
     }
     score = colophons.evaluate({"a": boxes([0, 0, 9, 9]), "b": boxes([0, 0, 9, 9])}, answers)
     d = score.diagnostics
@@ -80,7 +78,7 @@ def test_f1_precision_and_recall_with_a_miss_and_a_false_positive() -> None:
     assert d["mean_iou"] == pytest.approx(1 / 3)
 
 
-def test_extra_regions_are_false_positives() -> None:
+def test_extra_boxes_are_false_positives() -> None:
     score = colophons.evaluate(
         {"a": boxes([0, 0, 9, 9], [50, 50, 9, 9], [60, 60, 9, 9])}, {"a": answer("m1", [0, 0, 9, 9])}
     )
@@ -113,7 +111,7 @@ def test_the_thresholds() -> None:
     assert d["mean_iou"] == pytest.approx((0.3 + 0.5 + 0.8) / 3)
 
 
-def test_two_colophons_and_three_regions_on_a_page() -> None:
+def test_two_colophons_and_three_boxes_on_a_page() -> None:
     answers = {"a": answer("m1", [0, 0, 9, 9], [50, 0, 9, 9])}
     predictions = {"a": boxes([0, 50, 9, 9], [50, 0, 9, 7], [0, 0, 9, 9])}
     d = colophons.evaluate(predictions, answers).diagnostics
@@ -121,23 +119,44 @@ def test_two_colophons_and_three_regions_on_a_page() -> None:
     assert d["mean_iou"] == pytest.approx((1.0 + 0.8) / 2)
 
 
-def test_one_region_finds_one_colophon_only() -> None:
-    # The region covers both colophons, half of its pixels each.
+def test_one_box_finds_one_colophon_only() -> None:
+    # The box covers both colophons, half of its pixels each.
     answers = {"a": answer("m1", [0, 0, 9, 9], [10, 0, 9, 9])}
     d = colophons.evaluate({"a": boxes([0, 0, 19, 9])}, answers).diagnostics
     assert (d["true_positives"], d["false_positives"], d["misses"]) == (1, 0, 1)
 
 
-def test_a_colophon_in_two_regions_is_found_by_a_region_over_both() -> None:
-    page = {"width": 100, "height": 100, "manuscript": "m1"}
-    answers = {"a": {**page, "colophons": [{"regions": [polygon([0, 0, 9, 9]), polygon([20, 0, 9, 9])]}]}}
-    # 200 of the 300 pixels covered.
-    d = colophons.evaluate({"a": boxes([0, 0, 29, 9])}, answers).diagnostics
+# A colophon in two columns, each part 30 by 50 pixels (1,550 of the page's pixels, edges included).
+LEFT, RIGHT = [0, 0, 30, 49], [60, 0, 30, 49]
+
+
+@pytest.mark.parametrize("part", [LEFT, RIGHT])
+def test_a_colophon_in_two_boxes_is_found_by_a_box_on_either_part(part: list[int]) -> None:
+    d = colophons.evaluate({"a": boxes(part)}, {"a": answer_in_parts(LEFT, RIGHT)}).diagnostics
     assert (d["true_positives"], d["false_positives"], d["misses"]) == (1, 0, 0)
-    assert d["mean_iou"] == pytest.approx(2 / 3)
-    # A region over one part only covers half the colophon: found at 0.5, not above.
-    d = colophons.evaluate({"a": boxes([20, 0, 9, 9])}, answers).diagnostics
+    assert d["mean_iou"] == 1.0
+
+
+def test_a_colophons_iou_is_its_best_parts() -> None:
+    # The top half of the left part (31 by 25 pixels of 31 by 50), and nothing of the right one.
+    d = colophons.evaluate({"a": boxes([0, 0, 30, 24])}, {"a": answer_in_parts(LEFT, RIGHT)}).diagnostics
+    assert d["mean_iou"] == 0.5
     assert (d["f1"], d["f1_iou_0.75"]) == (1.0, 0.0)
+
+
+def test_a_box_around_both_parts_far_apart_misses_the_colophon() -> None:
+    # Each part is 1,550 of the box's 4,550 pixels: an IoU of 0.34 with either.
+    d = colophons.evaluate({"a": boxes([0, 0, 90, 49])}, {"a": answer_in_parts(LEFT, RIGHT)}).diagnostics
+    assert (d["true_positives"], d["false_positives"], d["misses"]) == (0, 1, 1)
+    assert d["f1_iou_0.25"] == 1.0
+    assert d["mean_iou"] == pytest.approx(1550 / 4550)
+
+
+def test_a_second_box_on_another_part_of_a_found_colophon_is_a_false_positive() -> None:
+    d = colophons.evaluate({"a": boxes(LEFT, RIGHT)}, {"a": answer_in_parts(LEFT, RIGHT)}).diagnostics
+    assert (d["true_positives"], d["false_positives"], d["misses"]) == (1, 1, 0)
+    assert (d["precision"], d["recall"]) == (0.5, 1.0)
+    assert d["f1"] == pytest.approx(2 / 3)
 
 
 def test_by_manuscript() -> None:
@@ -209,26 +228,33 @@ PAGES = {"a": {"width": 100, "height": 100}}
 @pytest.mark.parametrize(
     ("region", "problem"),
     [
-        ({"rectangle": [0, 0, 9, 9]}, "neither a box nor a polygon"),
-        ({"box": [0, 0, 9, 9], "polygon": [[0, 0], [9, 0], [9, 9]]}, "neither a box nor a polygon"),
-        ([0, 0, 9, 9], "neither a box nor a polygon"),
+        ({"rectangle": [0, 0, 9, 9]}, "not a box"),
+        ([0, 0, 9, 9], "not a box"),
         ({"box": [0, 0, 9]}, "isn't four numbers"),
         ({"box": [0, 0, "9", 9]}, "isn't four numbers"),
         ({"box": [0, 0, float("nan"), 9]}, "isn't four numbers"),
-        ({"polygon": [[0, 0], [9, 0, 1], [9, 9]]}, "isn't a list of [x, y] points"),
-        ({"polygon": [[0, 0], [9, 9]]}, "fewer than three points"),
         ({"box": [0, 0, 0, 9]}, "zero width or height"),
         ({"box": [0, 0, 9, 0]}, "zero width or height"),
         ({"box": [0, 0, -5, 9]}, "zero width or height"),
         ({"box": [100, 0, 10, 10]}, "entirely outside its page"),
-        ({"polygon": [[-20, -20], [-10, -20], [-10, -10]]}, "entirely outside its page"),
     ],
 )
 def test_check_submission_names_each_problem(region: Any, problem: str) -> None:
     problems = colophons.check_submission({"a": [region]}, PAGES)
     assert len(problems) == 1
-    assert problems[0].startswith("Page a, region 1: ")
+    assert problems[0].startswith("Page a, box 1: ")
     assert problem in problems[0]
+
+
+@pytest.mark.parametrize(
+    "region", [{"polygon": [[0, 0], [9, 0], [9, 9]]}, {"box": [0, 0, 9, 9], "polygon": [[0, 0], [9, 0], [9, 9]]}]
+)
+def test_a_polygon_is_refused_with_the_box_to_give(region: dict[str, Any]) -> None:
+    assert colophons.check_submission({"a": [region]}, PAGES) == [
+        'Page a, box 1: a polygon, which isn\'t scored: give a box, {"box": [x, y, w, h]}.'
+    ]
+    with pytest.raises(ValueError, match="a polygon"):
+        colophons.evaluate({"a": [region]}, {"a": answer("m1", [0, 0, 9, 9])})
 
 
 def test_check_submission_refuses_pages_the_split_lacks() -> None:
@@ -240,13 +266,13 @@ def test_check_submission_refuses_other_shapes() -> None:
     assert "aren't a list" in colophons.check_submission({"a": {"box": [0, 0, 9, 9]}}, PAGES)[0]
 
 
-def test_check_submission_refuses_more_than_20_regions_a_page() -> None:
+def test_check_submission_refuses_more_than_20_boxes_a_page() -> None:
     assert colophons.MAX_REGIONS == 20
     assert colophons.check_submission({"a": boxes(*[[0, 0, 9, 9]] * 20)}, PAGES) == []
     assert colophons.check_submission({"a": boxes(*[[0, 0, 9, 9]] * 35)}, PAGES) == [
-        "Page a: 35 regions; at most 20 a page."
+        "Page a: 35 boxes; at most 20 a page."
     ]
-    with pytest.raises(ValueError, match="35 regions; at most 20 a page"):
+    with pytest.raises(ValueError, match="35 boxes; at most 20 a page"):
         colophons.evaluate({"a": boxes(*[[0, 0, 9, 9]] * 35)}, {"a": answer("m1", [0, 0, 9, 9])})
 
 
@@ -254,7 +280,6 @@ def test_valid_submissions_have_no_problems() -> None:
     assert colophons.check_submission({}, PAGES) == []
     assert colophons.check_submission({"a": []}, PAGES) == []
     assert colophons.check_submission({"a": [{"box": [-5, -5, 9.5, 9.5], "score": 0.3}]}, PAGES) == []
-    assert colophons.check_submission({"a": [{"polygon": [[0, 0], [9.5, 0], [9, 9]]}]}, PAGES) == []
 
 
 def test_check_submission_takes_the_pages_as_loaded(task: Task) -> None:
