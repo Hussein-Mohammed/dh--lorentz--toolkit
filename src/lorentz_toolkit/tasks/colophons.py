@@ -6,24 +6,27 @@ submitted box overlaps any one of its boxes by at least half (IoU >= 0.5), each 
 most and each colophon found once at most; the score is F1 over all colophons.
 """
 
-import json
-import math
-import re
-import unicodedata
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
-
-from lorentz_toolkit import geometry
-from lorentz_toolkit.tasks import Score
+from lorentz_toolkit import data, geometry
+from lorentz_toolkit.tasks import Leaderboard, Score, leaderboard_lines
+from lorentz_toolkit.text import has_word
 
 NAME = "colophons"
 TITLE = "Find the colophons"
-METRIC = "f1_iou_0.5"
-HEADLINE = "F1 at IoU 0.5"
+LEADERBOARDS = (
+    Leaderboard(
+        id="colophons",
+        title="Colophons",
+        metric="f1_iou_0.5",
+        score="value",
+        label="F1 at IoU 0.5",
+        columns=(("precision", "Precision"), ("recall", "Recall")),
+    ),
+)
 THRESHOLD = 0.5
 OTHER_THRESHOLDS = (0.25, 0.75)
 
@@ -45,8 +48,6 @@ PUBLIC_DIAGNOSTICS = (
     "false_positives",
     "misses",
 )
-# Those the leaderboard shows beside the headline.
-LEADERBOARD_DIAGNOSTICS = ("precision", "recall")
 
 # The colophons' visual features, each "yes" or "no" ("maybe" too for `later_layer`).
 FEATURES = (
@@ -61,10 +62,13 @@ FEATURES = (
     "erasure",
 )
 
+# What the scoring service needs beside test's answers: nothing.
+SCORING_FILES: dict[str, str] = {}
+
 PAGE_KEYS = ("id", "file_name", "width", "height", "manuscript", "lines")
 ANSWER_KEYS = ("width", "height", "manuscript", "colophons")
 
-# Words that often open, close or date a colophon, as whole words of a line's folded text (see `fold`).
+# Words that often open, close or date a colophon, as whole words of a line's folded text (see `text.fold`).
 COLOPHON_WORDS = (
     "explicit",
     "expliciunt",
@@ -79,11 +83,6 @@ COLOPHON_WORDS = (
     "per manus",
 )
 
-# The transcription's abbreviation marks, as plain letters.
-ABBREVIATIONS = str.maketrans(
-    {"ſ": "s", "ꝑ": "p", "ꝓ": "p", "ꝗ": "q", "ꝙ": "q", "ꝛ": "r", "ꝰ": "us", "ꝯ": "con", "⁊": "et"}
-)
-
 Page = Mapping[str, Any]
 Region = dict[str, Any]
 Predictions = Mapping[str, Sequence[Mapping[str, Any]]]
@@ -93,12 +92,7 @@ Answers = Mapping[str, Mapping[str, Any]]
 def load(folder: str | Path, split: str) -> list[dict[str, Any]]:
     """The split's pages from `<split>/metadata.jsonl`, in its order, each with `image_path`, its image's absolute
     path."""
-    split_folder = Path(folder).resolve() / split
-    pages = _read_jsonl(split_folder / "metadata.jsonl")
-    for page in pages:
-        if isinstance(page.get("file_name"), str):
-            page["image_path"] = str(split_folder / page["file_name"])
-    return pages
+    return data.load(folder, split)
 
 
 def answers(folder: str | Path, split: str = "dev", answers_file: str | Path | None = None) -> dict[str, dict]:
@@ -107,12 +101,12 @@ def answers(folder: str | Path, split: str = "dev", answers_file: str | Path | N
     Train's and dev's come from their pages; test's from `answers_file`, which only the organisers have.
     """
     if answers_file is not None:
-        records = _read_jsonl(Path(answers_file))
+        pages = data.read_jsonl(answers_file)
     elif split == "test":
         raise ValueError("Test's answers aren't in the task's folder: give the answers file.")
     else:
-        records = load(folder, split)
-    return {record["id"]: {key: record[key] for key in ANSWER_KEYS} for record in records}
+        pages = load(folder, split)
+    return {page["id"]: {key: page[key] for key in ANSWER_KEYS} for page in pages}
 
 
 def check_submission(predictions: Any, pages: Answers | Iterable[Page]) -> list[str]:
@@ -211,11 +205,11 @@ def evaluate(predictions: Predictions, answers: Answers) -> Score:
 
 
 def summary(score: Score) -> str:
-    """The headline and the main diagnostics, in three lines."""
+    """The leaderboard's score and the main diagnostics, in three lines."""
     d = score.diagnostics
     return "\n".join(
         [
-            f"{HEADLINE}: {score.value:.4f} (higher is better)",
+            *leaderboard_lines(LEADERBOARDS, score),
             f"precision {d['precision']:.4f}, recall {d['recall']:.4f}; "
             f"F1 at IoU 0.25 {d['f1_iou_0.25']:.4f}, at 0.75 {d['f1_iou_0.75']:.4f}; mean IoU {d['mean_iou']:.4f}",
             f"{d['pages']} pages, {d['colophons']} colophons, {d['predictions']} boxes: "
@@ -250,46 +244,26 @@ def keywords(page: Page) -> list[Region]:
     return [{"box": _box_around([page["lines"][index] for index in run])} for run in runs]
 
 
-BASELINES: dict[str, Callable[[Page], list[Region]]] = {"last-lines": last_lines, "keywords": keywords}
-
-
-def fold(text: str) -> str:
-    """The text in lower case, with the transcription's abbreviation marks as plain letters (`ſ` s, `ꝑ` p, `⁊` et,
-    ...) and combining marks dropped."""
-    decomposed = unicodedata.normalize("NFD", text.lower().translate(ABBREVIATIONS))
-    return "".join(character for character in decomposed if not unicodedata.combining(character))
+def baselines(folder: str | Path | None = None) -> dict[str, Callable[[Page], list[Region]]]:
+    """The baselines by name; they need nothing from the task's folder."""
+    return {"last-lines": last_lines, "keywords": keywords}
 
 
 def has_colophon_word(text: str) -> bool:
-    """Whether the text, folded, holds one of `COLOPHON_WORDS` as whole words."""
-    words = " " + " ".join(re.findall(r"\w+", fold(text))) + " "
-    return any(f" {word} " in words for word in COLOPHON_WORDS)
+    """Whether the text, folded (see `text.fold`), holds one of `COLOPHON_WORDS` as whole words."""
+    return has_word(text, COLOPHON_WORDS)
 
 
 def check_page(page: Page, split: str) -> list[str]:
     """The problems of one page's record and image, for the validator."""
-    missing = [key for key in PAGE_KEYS if key not in page]
+    missing = data.missing_keys(page, PAGE_KEYS)
     if missing:
-        return ["it has no " + ", ".join(f"`{key}`" for key in missing)]
+        return missing
     problems = []
     expected_file = f"images/{page['id']}.jpg"
     if page["file_name"] != expected_file:
         problems.append(f"its file_name is {page['file_name']!r}, not {expected_file!r}")
-    image_path = Path(page["image_path"])
-    if not image_path.is_file():
-        problems.append("its image is missing")
-    else:
-        try:
-            with Image.open(image_path) as image:
-                size = image.size
-        except OSError:
-            problems.append("its image can't be read")
-        else:
-            if size != (page["width"], page["height"]):
-                problems.append(
-                    f"its image is {size[0]} × {size[1]} pixels, not {page['width']} × {page['height']} as its "
-                    "record says"
-                )
+    problems.extend(data.image_problems(page))
     if split == "test":
         if "colophons" in page:
             problems.append("it gives its colophons, which test's pages mustn't")
@@ -318,33 +292,13 @@ def check_answers(answers: Answers, pages: Iterable[Page]) -> list[str]:
     return problems
 
 
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    with open(path, encoding="utf-8") as lines:
-        return [json.loads(line) for line in lines if line.strip()]
-
-
-def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-
-
-def _is_box(box: Any) -> bool:
-    return isinstance(box, list) and len(box) == 4 and all(_is_number(value) for value in box)
-
-
 def _region_problem(region: Any, width: int, height: int) -> str | None:
     """What's wrong with a submitted box, or None."""
     if isinstance(region, Mapping) and "polygon" in region:
         return 'a polygon, which isn\'t scored: give a box, {"box": [x, y, w, h]}'
     if not isinstance(region, Mapping) or "box" not in region:
         return 'not a box: give {"box": [x, y, w, h]}'
-    box = region["box"]
-    if not _is_box(box):
-        return "its box isn't four numbers [x, y, w, h]"
-    if box[2] <= 0 or box[3] <= 0:
-        return "a box of zero width or height"
-    if geometry.area(box, width, height) == 0:
-        return f"entirely outside its page ({width} × {height} pixels)"
-    return None
+    return data.box_problem(region["box"], width, height)
 
 
 def _colophon_problems(colophons: Sequence[Mapping[str, Any]], width: Any, height: Any) -> list[str]:
@@ -353,9 +307,9 @@ def _colophon_problems(colophons: Sequence[Mapping[str, Any]], width: Any, heigh
         boxes = colophon.get("boxes")
         if not isinstance(boxes, list) or not boxes:
             problems.append(f"colophon {number}: it has no boxes")
-        elif not all(_is_box(box) and box[2] > 0 and box[3] > 0 for box in boxes):
+        elif not all(data.is_box(box) and box[2] > 0 and box[3] > 0 for box in boxes):
             problems.append(f"colophon {number}: a box of its isn't [x, y, w, h] with a positive width and height")
-        elif not all(0 <= x <= width - w and 0 <= y <= height - h for x, y, w, h in boxes):
+        elif not all(data.inside(box, width, height) for box in boxes):
             problems.append(f"colophon {number}: a box of its goes outside the page")
     return problems
 

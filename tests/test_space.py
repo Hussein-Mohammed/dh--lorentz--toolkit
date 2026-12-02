@@ -18,7 +18,7 @@ import lorentz_toolkit
 from app import MAX_BODY, Service, Settings, create_app
 from lorentz_toolkit.runs import ADJECTIVES, NOUNS
 from lorentz_toolkit.submit import SubmissionError, submit
-from lorentz_toolkit.tasks import TASKS, Score, colophons
+from lorentz_toolkit.tasks import TASKS, Leaderboard, Score, colophons
 from space_fixtures import CLOSES, HALF, PERFECT, Clock, body, store_folder
 from store import Store
 from stub import free_port
@@ -230,9 +230,8 @@ def test_lower_is_better_reverses_the_order(tmp_path: Path, clock: Clock, monkey
     toy = SimpleNamespace(
         NAME="toy",
         TITLE="Fewest regions",
-        HEADLINE="Regions",
+        LEADERBOARDS=(Leaderboard("toy", "Toy", "regions", "value", "Regions", (), False),),
         PUBLIC_DIAGNOSTICS=("pages",),
-        LEADERBOARD_DIAGNOSTICS=(),
         answers=lambda folder, split, answers_file=None: {"a": {}, "b": {}},
         check_submission=lambda predictions, answers: [],
         evaluate=lambda predictions, answers: Score(
@@ -288,7 +287,7 @@ def test_the_form(client: TestClient, folder: Path) -> None:
     assert response.status_code == 200
     assert "Your run is on the leaderboard" in response.text
     assert "Description: From the form" in response.text
-    assert "F1 at IoU 0.5: 1.0000 (higher is better)" in response.text
+    assert "Colophons, F1 at IoU 0.5: 1.0000 (higher is better)" in response.text
     assert stored(folder)[0]["toolkit"] == "form"
 
 

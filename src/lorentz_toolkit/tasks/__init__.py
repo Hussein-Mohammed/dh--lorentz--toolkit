@@ -1,9 +1,10 @@
 """The workshop's tasks, one module each, with the same few functions: `load`, `answers`, `check_submission`,
-`evaluate`, `summary`, `predict`, `check_page` and `check_answers` for the validator, and its baselines in
-`BASELINES`. For the leaderboard, each names its `TITLE`, its headline (`HEADLINE`), the diagnostics participants see
-of a test score (`PUBLIC_DIAGNOSTICS`) and those the leaderboard shows beside the headline
-(`LEADERBOARD_DIAGNOSTICS`)."""
+`evaluate`, `summary`, `predict`, its baselines by name from `baselines(folder)`, and `check_page`, `check_answers`
+and optionally `check_folder` for the validator. For the leaderboards, each names its `TITLE`, its `LEADERBOARDS`
+(one per subtask, each ranking every run of the task by one score), the diagnostics participants see of a test score
+(`PUBLIC_DIAGNOSTICS`), and the files the scoring service needs beside test's answers (`SCORING_FILES`)."""
 
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from types import ModuleType
 from typing import Any
@@ -13,7 +14,8 @@ SPLITS = ("train", "dev", "test")
 
 @dataclass(frozen=True)
 class Score:
-    """A submission's score on a task: the headline value, whether higher is better, and the diagnostics."""
+    """A submission's score on a task: the first leaderboard's value, whether higher is better, and the
+    diagnostics."""
 
     value: float
     higher_is_better: bool
@@ -24,7 +26,40 @@ class Score:
         return asdict(self)
 
 
-# Imported after `Score` and `SPLITS`, which the tasks use.
+@dataclass(frozen=True)
+class Leaderboard:
+    """One of a task's leaderboards: a tab on the scoring service's page, ranking every run of the task.
+
+    `id` is the tab's address and its key in the JSON; `title` what the page shows; `metric` the name the task's
+    `task.json` gives it; `score` what it ranks by, `"value"` (the `Score`'s value, for a task's first leaderboard) or
+    a diagnostic's name; `label` the score's column heading; `columns` the `(diagnostic, heading)` pairs shown beside
+    it.
+    """
+
+    id: str
+    title: str
+    metric: str
+    score: str
+    label: str
+    columns: tuple[tuple[str, str], ...] = ()
+    higher_is_better: bool = True
+
+    def value(self, score: Mapping[str, Any]) -> Any:
+        """The leaderboard's score of a run, from its score as `Score.to_dict` gives it."""
+        return score["value"] if self.score == "value" else score["diagnostics"][self.score]
+
+
+def leaderboard_lines(leaderboards: Sequence[Leaderboard], score: Score) -> list[str]:
+    """A line per leaderboard: its title, its label and the run's score on it."""
+    plain = {"value": score.value, "diagnostics": score.diagnostics}
+    lines = []
+    for board in leaderboards:
+        better = "higher" if board.higher_is_better else "lower"
+        lines.append(f"{board.title}, {board.label}: {board.value(plain):.4f} ({better} is better)")
+    return lines
+
+
+# Imported after what the tasks use.
 from lorentz_toolkit.tasks import colophons  # noqa: E402
 
 TASKS: dict[str, ModuleType] = {colophons.NAME: colophons}

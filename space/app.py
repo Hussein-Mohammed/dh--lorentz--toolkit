@@ -159,13 +159,14 @@ class Service:
     def leaderboard(self, task: str) -> dict[str, Any]:
         """The task's runs, best first by its headline, ties to the earlier run."""
         module = TASKS[task]
-        columns = list(module.LEADERBOARD_DIAGNOSTICS)
+        board = module.LEADERBOARDS[0]
+        columns = [name for name, _ in board.columns]
         sign = -1 if self._higher_is_better(task) else 1
         runs = sorted(self.runs[task], key=lambda run: (sign * run["score"]["value"], run["when"]))
         return {
             "task": task,
             "title": module.TITLE,
-            "headline": module.HEADLINE,
+            "headline": board.label,
             "higher_is_better": self._higher_is_better(task),
             "columns": columns,
             "runs": [

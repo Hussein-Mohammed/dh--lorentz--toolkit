@@ -115,7 +115,7 @@ def test_the_summary_gives_the_run_and_its_score() -> None:
     assert submission_summary(ANSWER).splitlines() == [
         "Team Scriptorium, run quiet-quill, 2026-12-07 11:15 CET",
         "Description: Boxes around the last lines",
-        "F1 at IoU 0.5: 0.5000 (higher is better)",
+        "Colophons, F1 at IoU 0.5: 0.5000 (higher is better)",
         "precision 1.0000, recall 0.3333; F1 at IoU 0.25 0.5000, at 0.75 0.5000; mean IoU 0.3333",
         "2 pages, 3 colophons, 1 boxes: 1 found, 0 false positives, 2 missed",
     ]

@@ -37,9 +37,7 @@ def parser() -> argparse.ArgumentParser:
     baseline.add_argument("task", choices=sorted(TASKS))
     baseline.add_argument("folder", type=Path, help="the task's folder")
     baseline.add_argument("--split", choices=SPLITS, required=True)
-    baseline.add_argument(
-        "--method", choices=sorted({name for task in TASKS.values() for name in task.BASELINES}), required=True
-    )
+    baseline.add_argument("--method", required=True, help="the baseline's name, one of the task's")
     baseline.add_argument("--output", type=Path, required=True, help="the predictions' JSON file")
 
     send = commands.add_parser("submit", help="send test's predictions to the leaderboard, and show their score")
@@ -88,10 +86,12 @@ def _evaluate(arguments: argparse.Namespace) -> int:
 
 def _baseline(arguments: argparse.Namespace) -> int:
     task = TASKS[arguments.task]
-    if arguments.method not in task.BASELINES:
-        print(f"The task {task.NAME} has no baseline {arguments.method!r}.", file=sys.stderr)
+    baselines = task.baselines(arguments.folder)
+    if arguments.method not in baselines:
+        names = ", ".join(baselines)
+        print(f"The task {task.NAME} has no baseline {arguments.method!r}; its baselines: {names}.", file=sys.stderr)
         return 2
-    predictions = task.predict(task.load(arguments.folder, arguments.split), task.BASELINES[arguments.method])
+    predictions = task.predict(task.load(arguments.folder, arguments.split), baselines[arguments.method])
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_text(json.dumps(predictions) + "\n", encoding="utf-8")
     print(f"{len(predictions)} pages' predictions written to {arguments.output}")

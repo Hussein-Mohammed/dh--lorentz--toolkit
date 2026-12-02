@@ -16,5 +16,5 @@ def test_the_readmes_example_runs(
     monkeypatch.chdir(task.folder.parent)
     (example,) = re.findall(r"```python\n(.*?)```", README.read_text(encoding="utf-8"), flags=re.DOTALL)
     exec(compile(example, "README.md", "exec"), {})
-    assert capsys.readouterr().out.startswith("F1 at IoU 0.5: ")
+    assert capsys.readouterr().out.startswith("Colophons, F1 at IoU 0.5: ")
     assert list(json.loads(Path("predictions.json").read_text(encoding="utf-8"))) == ["0005", "0006"]
