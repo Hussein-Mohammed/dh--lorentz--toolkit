@@ -12,8 +12,7 @@ With Python 3.10 or newer, from GitHub:
 pip install git+https://github.com/NWO-Vidi-MsPhys/dh--lorentz--toolkit
 ```
 
-In a notebook (in Colab, say), the same with `%pip install`. The one dependency is Pillow, 11.2 or newer: from that
-version on, Pillow fills polygons the same way, so a score on your machine is the one the leaderboard gives. Where an
+In a notebook (in Colab, say), the same with `%pip install`. The one dependency is Pillow, 11.2 or newer. Where an
 older Pillow is installed, it's upgraded, and the notebook may ask to restart its runtime.
 
 For development, from a clone:
@@ -25,13 +24,15 @@ python3 -m venv .venv
 
 ## The colophon task
 
-Find the colophons: for every page, a region (a box or a polygon in the page image's pixels) for each colophon on
-it. A colophon is found when a region overlaps it by at least half (IoU ≥ 0.5), each region finding one colophon at
-most; methods are compared by F1 over all colophons. A colophon running over columns has several regions, compared
-as their union. A page takes at most 20 regions: pages hold one to three colophons, and every extra region counts as
-a false positive.
+Find the colophons: for every page, a box `{"box": [x, y, w, h]}` in the page image's pixels for each colophon on
+it. A colophon is found when a box overlaps it by at least half (IoU ≥ 0.5), each box finding one colophon at most
+and each colophon found once at most; methods are compared by F1 over all colophons. Boxes are compared as the
+pixels they cover, edges included. A colophon running over columns has a box for each part, and a box overlapping
+any one part by at least half finds it; a box around all its parts usually doesn't. Give one box per colophon: a
+second box on another part of a colophon already found counts as a false positive. A page takes at most 20 boxes:
+pages hold one to three colophons, and every extra box counts as a false positive.
 
-With the task's folder unzipped as `colophons/`: load dev's pages, draw one with a baseline's regions, run the
+With the task's folder unzipped as `colophons/`: load dev's pages, draw one with a baseline's boxes, run the
 baseline on every page, score it on dev, and write the baseline's predictions for test.
 
 ```python
