@@ -102,6 +102,42 @@ The two baselines:
   similarity, at least 0.4, chosen on dev); at the line's start, or the line above's when that one holds a rubric's
   word; linked to the three most similar records.
 
+## Task "Decorations"
+
+Find the described decorations: for every item, the description of a decoration, an answer `{"page": page_id, "box":
+[x, y, w, h]}` naming the page of the item's manuscript the decoration is on, with a box around it in the page
+image's pixels. The box may be left out. Methods are compared by the page accuracy, the share of the items whose page
+is right, and by the region accuracy, the share whose page is right and whose box overlaps the decoration's by at
+least half (IoU ≥ 0.5), boxes compared as the colophons' are. Each has its own leaderboard. An item without an answer
+counts as wrong. A run that uses RKD's photos, an optional extra some items have, says so in its description.
+
+With the task's folder unzipped as `decorations/`: load dev's items, draw an item's page with its decoration, run the
+baseline on every item, score it on dev, and write the baseline's predictions for test.
+
+```python
+import json
+from lorentz_toolkit.draw import draw
+from lorentz_toolkit.tasks import decorations
+
+dev = decorations.load("decorations", "dev")
+item = dev[0]
+draw(next(page for page in item["pages"] if page["id"] == item["page"]), truth=[item["box"]])
+predictions = decorations.predict(dev, decorations.random_page)
+print(decorations.summary(decorations.evaluate(predictions, decorations.answers("decorations", "dev"))))
+test = decorations.load("decorations", "test")
+json.dump(decorations.predict(test, decorations.random_page), open("predictions.json", "w"))
+```
+
+`load` gives each of dev's and test's items `pages`, its manuscript's pages in order, each with its image's path, and
+train's images with their descriptions. `evaluate` gives a `Score`: its `value` (the page accuracy),
+`higher_is_better`, and `diagnostics`: the region accuracy, the mean IoU on the right pages, a random page's expected
+accuracy and the counts. `check_submission(predictions, items)` lists a submission's problems. The notebook
+`notebooks/decorations.ipynb` goes through the same steps.
+
+The baseline:
+- `random`: a page of the item's manuscript drawn at random, the same for an item each time, with a box over its
+  middle, a tenth of the page's width and height in from each side: a floor to beat.
+
 ## Submission
 
 Predictions on `test` are submitted to the leaderboard: https://glsch-lorentz-workshop-leaderboard.hf.space

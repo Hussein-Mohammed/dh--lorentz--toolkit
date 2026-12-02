@@ -9,6 +9,7 @@ README = Path(__file__).parent.parent / "README.md"
 CASES = {
     "Colophons": ("task", "Colophons, F1 at IoU 0.5: ", ["0005", "0006"]),
     "Beginnings": ("beginnings_task", "Beginnings — identification, F1: ", ["0004", "0005"]),
+    "Decorations": ("decorations_task", "Decorations — location, Page accuracy: ", ["0003", "0004", "0005"]),
 }
 
 

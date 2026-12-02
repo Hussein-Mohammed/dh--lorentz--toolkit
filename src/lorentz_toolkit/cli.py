@@ -10,7 +10,7 @@ from pathlib import Path
 import lorentz_toolkit
 from lorentz_toolkit.submit import SPACE_URL, SubmissionError, submission_summary, submit
 from lorentz_toolkit.tasks import SPLITS, TASKS
-from lorentz_toolkit.validate import validate
+from lorentz_toolkit.validate import record_name, validate
 
 
 def parser() -> argparse.ArgumentParser:
@@ -94,7 +94,7 @@ def _baseline(arguments: argparse.Namespace) -> int:
     predictions = task.predict(task.load(arguments.folder, arguments.split), baselines[arguments.method])
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_text(json.dumps(predictions) + "\n", encoding="utf-8")
-    print(f"{len(predictions)} pages' predictions written to {arguments.output}")
+    print(f"{len(predictions)} {record_name(task, arguments.split)}s' predictions written to {arguments.output}")
     return 0
 
 

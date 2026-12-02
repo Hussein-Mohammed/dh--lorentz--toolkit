@@ -10,6 +10,7 @@ NOTEBOOKS = Path(__file__).parent.parent / "notebooks"
 CASES = {
     "colophons": ("task", ["0005", "0006"], ("last-lines", "keywords")),
     "beginnings": ("beginnings_task", ["0004", "0005"], ("rubrics", "incipits")),
+    "decorations": ("decorations_task", ["0003", "0004", "0005"], ("random",)),
 }
 
 

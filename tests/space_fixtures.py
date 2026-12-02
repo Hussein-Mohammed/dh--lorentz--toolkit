@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from synthetic import lines_box, make_beginnings, make_task
+from synthetic import lines_box, make_beginnings, make_decorations, make_task
 
 CLOSES = datetime(2026, 12, 11, 23, 59, tzinfo=timezone(timedelta(hours=1)))
 PERFECT = {"0005": [{"box": lines_box(8, 9)}], "0006": [{"box": lines_box(0, 1)}, {"box": lines_box(8, 9)}]}
@@ -43,3 +43,11 @@ def add_beginnings(root: Path, folder: Path) -> None:
     (folder / "answers" / "beginnings").mkdir(parents=True)
     shutil.copy(task.answers_file, folder / "answers" / "beginnings" / "test.jsonl")
     shutil.copy(task.folder / "inventory.jsonl", folder / "answers" / "beginnings" / "inventory.jsonl")
+
+
+def add_decorations(root: Path, folder: Path) -> None:
+    """The synthetic decorations task's test answers in the store's folder, with test's pages beside them."""
+    task = make_decorations(root / "decorations-task")
+    (folder / "answers" / "decorations").mkdir(parents=True)
+    shutil.copy(task.answers_file, folder / "answers" / "decorations" / "test.jsonl")
+    shutil.copy(task.folder / "test" / "metadata.jsonl", folder / "answers" / "decorations" / "pages.jsonl")

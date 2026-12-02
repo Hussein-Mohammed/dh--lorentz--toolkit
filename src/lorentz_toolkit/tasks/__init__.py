@@ -60,6 +60,6 @@ def leaderboard_lines(leaderboards: Sequence[Leaderboard], score: Score) -> list
 
 
 # Imported after what the tasks use.
-from lorentz_toolkit.tasks import beginnings, colophons  # noqa: E402
+from lorentz_toolkit.tasks import beginnings, colophons, decorations  # noqa: E402
 
-TASKS: dict[str, ModuleType] = {module.NAME: module for module in (colophons, beginnings)}
+TASKS: dict[str, ModuleType] = {module.NAME: module for module in (colophons, beginnings, decorations)}

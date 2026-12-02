@@ -19,8 +19,8 @@ import lorentz_toolkit
 from app import MAX_BODY, Service, Settings, create_app
 from lorentz_toolkit.runs import ADJECTIVES, NOUNS
 from lorentz_toolkit.submit import SubmissionError, submit
-from lorentz_toolkit.tasks import TASKS, Leaderboard, Score, beginnings, colophons
-from space_fixtures import CLOSES, HALF, PERFECT, Clock, add_beginnings, body, store_folder
+from lorentz_toolkit.tasks import TASKS, Leaderboard, Score, beginnings, colophons, decorations
+from space_fixtures import CLOSES, HALF, PERFECT, Clock, add_beginnings, add_decorations, body, store_folder
 from store import Store
 from stub import free_port
 
@@ -574,3 +574,20 @@ def test_the_beginnings_scored_with_the_inventory_beside_their_answers(tmp_path:
         text = client.get("/").text
         assert '<a href="#beginnings-linking">Beginnings — linking</a>' in text
         assert text.count('<input type="hidden" name="task" value="beginnings">') == 2
+
+
+def test_the_decorations_checked_against_the_pages_beside_their_answers(tmp_path: Path, clock: Clock) -> None:
+    folder = store_folder(tmp_path)
+    add_decorations(tmp_path, folder)
+    with TestClient(create_app(service=make_service(folder, clock))) as client:
+        assert client.get("/health").json()["tasks"] == ["colophons", "decorations"]
+        response = client.post("/api/submit", json=body({"0005": {"page": "m0003-0001"}}, task="decorations"))
+        assert response.json() == {"problems": ["Item 0005: 'm0003-0001' isn't a page of its manuscript, m0004."]}
+        # Item 0003's page and region, item 0004's page alone.
+        found = {"0003": {"page": "m0003-0002", "box": [10, 20, 50, 60]}, "0004": {"page": "m0003-0004"}}
+        answer = client.post("/api/submit", json=body(found, task="decorations")).json()
+        assert list(answer["score"]["diagnostics"]) == list(decorations.PUBLIC_DIAGNOSTICS)
+        location, region = client.get("/api/leaderboard/decorations").json()["leaderboards"]
+        assert (location["id"], location["columns"]) == ("decorations-location", [])
+        assert location["runs"][0]["value"] == pytest.approx(2 / 3)
+        assert (region["runs"][0]["value"], region["runs"][0]["mean_iou"]) == (pytest.approx(1 / 3), 0.5)

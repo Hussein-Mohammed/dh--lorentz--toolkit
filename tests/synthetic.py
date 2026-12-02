@@ -232,3 +232,117 @@ def make_beginnings(root: Path) -> Task:
     (folder / "README.md").write_text("# Find where texts begin, and identify them\n", encoding="utf-8")
     (folder / "checksums.tsv").write_text("path\tbytes\tsha256\n", encoding="utf-8")
     return Task(folder=folder, answers_file=answers_file)
+
+
+# The decorations: items described, each on a page of its manuscript.
+
+
+def decoration_page(manuscript: str, place: int) -> dict[str, Any]:
+    return {
+        "id": f"{manuscript}-{place:04}",
+        "file_name": f"images/{manuscript}/{place:04}.jpg",
+        "manuscript": manuscript,
+        "width": WIDTH,
+        "height": HEIGHT,
+    }
+
+
+def item(item_id: str, manuscript: str, photos: int = 0, **answer: Any) -> dict[str, Any]:
+    return {
+        "id": item_id,
+        "manuscript": manuscript,
+        "description": {
+            "title": {"nl": "Annunciatie", "en": "Annunciation"},
+            "iconclass": [{"code": "73A5", "label": "annunciation"}],
+            "kind": [{"nl": "miniatuur", "en": "miniature"}],
+            "date": "ca. 1475-1500",
+            "size_mm": {"height": 80, "width": 60},
+            "text": "Hours of the Virgin",
+            "artist": "Anoniem",
+        },
+        "context": {"title": "Getijdenboek", "codicology": "", "decoration": ""},
+        "rkd_photos": [f"rkd_photos/{item_id}-{number}.jpg" for number in range(1, photos + 1)],
+        **answer,
+    }
+
+
+def make_decorations(root: Path) -> Task:
+    """The task in `root/decorations`, its test answers in `root/answers/decorations/test.jsonl`: dev's manuscripts
+    m0001 (three pages) and m0002 (two), test's m0003 (four) and m0004 (one)."""
+    folder = root / "decorations"
+    pages = {
+        "dev": [decoration_page("m0001", place) for place in (1, 2, 3)]
+        + [decoration_page("m0002", 1), decoration_page("m0002", 2)],
+        "test": [decoration_page("m0003", place) for place in (1, 2, 3, 4)] + [decoration_page("m0004", 1)],
+    }
+    items = {
+        "dev": [
+            item("0001", "m0001", photos=1, page="m0001-0002", box=[10, 20, 50, 60], source={"shelfmark": "Ms. 1"}),
+            item("0002", "m0002", page="m0002-0001", box=[0, 0, 100, 200], source={"shelfmark": "Ms. 2"}),
+        ],
+        "test": [item("0003", "m0003", photos=1), item("0004", "m0003"), item("0005", "m0004")],
+    }
+    test_answers = {
+        "0003": ("m0003-0002", [10, 20, 50, 60]),
+        "0004": ("m0003-0004", [0, 100, 100, 100]),
+        "0005": ("m0004-0001", [20, 20, 40, 40]),
+    }
+    for split in ("dev", "test"):
+        write_jsonl(folder / split / "metadata.jsonl", pages[split])
+        write_jsonl(folder / split / "items.jsonl", items[split])
+        for record in pages[split]:
+            (folder / split / record["file_name"]).parent.mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (WIDTH, HEIGHT), "white").save(folder / split / record["file_name"], "JPEG")
+        for record in items[split]:
+            for photo in record["rkd_photos"]:
+                (folder / split / photo).parent.mkdir(parents=True, exist_ok=True)
+                Image.new("RGB", (40, 30), "white").save(folder / split / photo, "JPEG")
+    train = [
+        {
+            "id": "KB:1",
+            "file_name": "images/kb-1.jpg",
+            "page_file_name": "images/kb-1-page.jpg",
+            "description": {},
+            "manuscript": "KW 1",
+            "source": "KB",
+        },
+        {
+            "id": "RKD:2-1",
+            "file_name": "images/rkd-2-1.jpg",
+            "page_file_name": None,
+            "description": {},
+            "manuscript": "https://rkd.nl/2",
+            "source": "RKD",
+        },
+    ]
+    write_jsonl(folder / "train" / "metadata.jsonl", train)
+    (folder / "train" / "images").mkdir()
+    for name in ("kb-1.jpg", "kb-1-page.jpg", "rkd-2-1.jpg"):
+        Image.new("RGB", (30, 40), "white").save(folder / "train" / "images" / name, "JPEG")
+    answers_file = root / "answers" / "decorations" / "test.jsonl"
+    write_jsonl(
+        answers_file,
+        [
+            {"id": item_id, "manuscript": page[:5], "page": page, "box": box, "width": WIDTH, "height": HEIGHT}
+            for item_id, (page, box) in test_answers.items()
+        ],
+    )
+    write_json(
+        folder / "task.json",
+        {
+            "name": "decorations",
+            "title": "Find the described decorations",
+            "version": "2026-01-01",
+            "metric": "page_accuracy",
+            "metrics": ["page_accuracy", "region_accuracy"],
+            "higher_is_better": True,
+            "splits": {"train": len(train), "dev": len(items["dev"]), "test": len(items["test"])},
+        },
+    )
+    write_json(
+        folder / "sample_submission.json",
+        {record["id"]: {"page": f"{record['manuscript']}-0001", "box": [10, 20, 80, 160]} for record in items["test"]},
+    )
+    (folder / "README.md").write_text("# Find the described decorations\n", encoding="utf-8")
+    (folder / "checksums.tsv").write_text("path\tbytes\tsha256\n", encoding="utf-8")
+    return Task(folder=folder, answers_file=answers_file)

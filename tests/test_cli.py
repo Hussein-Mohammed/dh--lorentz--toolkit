@@ -96,3 +96,14 @@ def test_the_beginnings_baseline_and_score_on_dev(
         "Beginnings — identification, F1: 0.6667 (higher is better)",
         "Beginnings — linking, F1: 0.6667 (higher is better)",
     ]
+
+
+def test_the_decorations_baseline_and_score_on_dev(
+    decorations_task: Task, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = tmp_path / "dev.json"
+    arguments = ["baseline", "decorations", str(decorations_task.folder), "--split", "dev", "--method", "random"]
+    assert cli.main([*arguments, "--output", str(output)]) == 0
+    assert capsys.readouterr().out == f"2 items' predictions written to {output}\n"
+    assert cli.main(["evaluate", "decorations", str(output), "--folder", str(decorations_task.folder)]) == 0
+    assert capsys.readouterr().out.startswith("Decorations — location, Page accuracy: ")
