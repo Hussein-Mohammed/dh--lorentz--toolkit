@@ -4,6 +4,7 @@ import random
 import pytest
 from PIL import Image, ImageChops, ImageDraw
 
+from lorentz_toolkit import geometry
 from lorentz_toolkit.geometry import area, box_to_polygon, iou, match, pixels
 
 
@@ -111,3 +112,62 @@ def test_iou_and_area_are_the_pixels_a_drawn_box_covers() -> None:
         union = counted(page_a) + counted(page_b) - shared
         assert area(a, width, height) == counted(page_a)
         assert iou(a, b, width, height) == (shared / union if union else 0.0)
+
+
+# Points
+
+
+BOX = [10, 20, 30, 40]  # from (10, 20) to (40, 60)
+# A slanted line's polygon, as an automatic transcription gives it.
+POLYGON = [[0, 0], [100, 10], [100, 30], [0, 20]]
+
+
+@pytest.mark.parametrize(
+    ("point", "inside", "distance"),
+    [
+        ((20, 30), True, 0),
+        ((10, 20), True, 0),
+        ((40, 60), True, 0),
+        ((40, 40), True, 0),
+        ((45, 40), False, 5),
+        ((20, 15), False, 5),
+        ((43, 64), False, 5),
+        ((7, 16), False, 5),
+    ],
+)
+def test_a_point_and_a_box(point: tuple[float, float], inside: bool, distance: float) -> None:
+    assert geometry.in_box(point, BOX) is inside
+    assert geometry.distance_to_box(point, BOX) == pytest.approx(distance)
+
+
+@pytest.mark.parametrize(
+    ("point", "inside"),
+    [
+        ((50, 15), True),
+        ((0, 0), True),
+        ((50, 5), True),  # on the top edge
+        ((100, 20), True),  # on the right edge
+        ((50, 4), False),
+        ((50, 26), False),
+        ((101, 20), False),
+        ((-1, 10), False),
+    ],
+)
+def test_a_point_and_a_polygon(point: tuple[float, float], inside: bool) -> None:
+    assert geometry.in_polygon(point, POLYGON) is inside
+    assert (geometry.distance_to_polygon(point, POLYGON) == 0) is inside
+
+
+def test_the_distance_to_a_polygon_is_to_its_nearest_edge() -> None:
+    # Below the slanted bottom edge, one pixel down: a little less than a pixel from it.
+    assert geometry.distance_to_polygon((50, 26), POLYGON) == pytest.approx(1 / math.hypot(1, 0.1))
+    assert geometry.distance_to_polygon((103, 34), POLYGON) == pytest.approx(5)
+    assert geometry.distance_to_polygon((-3, -4), POLYGON) == pytest.approx(5)
+    assert geometry.distance_to_polygon((5, 5), []) == math.inf
+
+
+def test_a_concave_polygon() -> None:
+    notch = [[0, 0], [30, 0], [30, 30], [20, 30], [20, 10], [10, 10], [10, 30], [0, 30]]
+    assert geometry.in_polygon((5, 20), notch)
+    assert not geometry.in_polygon((15, 20), notch)
+    assert geometry.distance_to_polygon((15, 20), notch) == pytest.approx(5)

@@ -82,3 +82,17 @@ def test_baseline_names_the_tasks_baselines_when_the_method_isnt_one(
     assert capsys.readouterr().err == (
         "The task colophons has no baseline 'rubrics'; its baselines: last-lines, keywords.\n"
     )
+
+
+def test_the_beginnings_baseline_and_score_on_dev(
+    beginnings_task: Task, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = tmp_path / "dev.json"
+    arguments = ["baseline", "beginnings", str(beginnings_task.folder), "--split", "dev", "--method", "incipits"]
+    assert cli.main([*arguments, "--output", str(output)]) == 0
+    capsys.readouterr()
+    assert cli.main(["evaluate", "beginnings", str(output), "--folder", str(beginnings_task.folder)]) == 0
+    assert capsys.readouterr().out.splitlines()[:2] == [
+        "Beginnings — identification, F1: 0.6667 (higher is better)",
+        "Beginnings — linking, F1: 0.6667 (higher is better)",
+    ]

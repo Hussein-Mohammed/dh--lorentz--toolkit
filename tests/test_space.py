@@ -19,8 +19,8 @@ import lorentz_toolkit
 from app import MAX_BODY, Service, Settings, create_app
 from lorentz_toolkit.runs import ADJECTIVES, NOUNS
 from lorentz_toolkit.submit import SubmissionError, submit
-from lorentz_toolkit.tasks import TASKS, Leaderboard, Score, colophons
-from space_fixtures import CLOSES, HALF, PERFECT, Clock, body, store_folder
+from lorentz_toolkit.tasks import TASKS, Leaderboard, Score, beginnings, colophons
+from space_fixtures import CLOSES, HALF, PERFECT, Clock, add_beginnings, body, store_folder
 from store import Store
 from stub import free_port
 
@@ -551,3 +551,26 @@ def test_embed_shows_the_tabs_without_forms(client: TestClient) -> None:
     assert '<section id="colophons" class="tab">' in text
     assert "<form" not in text
     assert "<h1>" not in text
+
+
+def test_the_beginnings_scored_with_the_inventory_beside_their_answers(tmp_path: Path, clock: Clock) -> None:
+    folder = store_folder(tmp_path)
+    add_beginnings(tmp_path, folder)
+    with TestClient(create_app(service=make_service(folder, clock))) as client:
+        assert client.get("/health").json()["tasks"] == ["colophons", "beginnings"]
+        unknown = {"0004": [{"point": [10, 20], "records": [999]}]}
+        response = client.post("/api/submit", json=body(unknown, task="beginnings"))
+        assert response.json() == {"problems": ["Page 0004, point 1: its record 999 isn't in the inventory."]}
+        # Page 0004's first text found and linked; its second (not in the inventory) and page 0005's missed.
+        found = {"0004": [{"point": [10, 20], "records": [101]}]}
+        answer = client.post("/api/submit", json=body(found, task="beginnings")).json()
+        assert list(answer["score"]["diagnostics"]) == list(beginnings.PUBLIC_DIAGNOSTICS)
+        boards = client.get("/api/leaderboard/beginnings").json()["leaderboards"]
+        assert [board["id"] for board in boards] == ["beginnings-identification", "beginnings-linking"]
+        identification, linking = (board["runs"][0] for board in boards)
+        assert identification["value"] == pytest.approx(2 / 4)
+        assert linking["value"] == pytest.approx(2 / 3)
+        assert (linking["links_precision"], linking["links_recall"]) == (1.0, 0.5)
+        text = client.get("/").text
+        assert '<a href="#beginnings-linking">Beginnings — linking</a>' in text
+        assert text.count('<input type="hidden" name="task" value="beginnings">') == 2

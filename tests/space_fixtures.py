@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from synthetic import lines_box, make_task
+from synthetic import lines_box, make_beginnings, make_task
 
 CLOSES = datetime(2026, 12, 11, 23, 59, tzinfo=timezone(timedelta(hours=1)))
 PERFECT = {"0005": [{"box": lines_box(8, 9)}], "0006": [{"box": lines_box(0, 1)}, {"box": lines_box(8, 9)}]}
@@ -35,3 +35,11 @@ def store_folder(root: Path) -> Path:
 
 def body(predictions: Any = None, team: Any = "Scriptorium", task: Any = "colophons", **more: Any) -> dict[str, Any]:
     return {"task": task, "team": team, "predictions": PERFECT if predictions is None else predictions, **more}
+
+
+def add_beginnings(root: Path, folder: Path) -> None:
+    """The synthetic beginnings task's test answers in the store's folder, with the inventory beside them."""
+    task = make_beginnings(root / "beginnings-task")
+    (folder / "answers" / "beginnings").mkdir(parents=True)
+    shutil.copy(task.answers_file, folder / "answers" / "beginnings" / "test.jsonl")
+    shutil.copy(task.folder / "inventory.jsonl", folder / "answers" / "beginnings" / "inventory.jsonl")

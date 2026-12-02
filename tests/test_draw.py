@@ -1,7 +1,7 @@
 from PIL import Image
 
 from lorentz_toolkit.draw import LINES, REGIONS, TRUTH, draw
-from lorentz_toolkit.tasks import colophons
+from lorentz_toolkit.tasks import beginnings, colophons
 from synthetic import Task
 
 
@@ -43,3 +43,19 @@ def test_each_box_of_a_colophon_is_drawn(task: Task) -> None:
     image = draw(page)
     assert image.getpixel((5, 20)) == TRUTH
     assert image.getpixel((95, 150)) == TRUTH
+
+
+def test_a_page_with_its_beginnings_and_points(beginnings_task: Task) -> None:
+    page = beginnings.load(beginnings_task.folder, "dev")[0]
+    image = draw(page, points=[{"point": [50, 150], "records": []}])
+    assert image.getpixel((10, 40)) == TRUTH  # the first beginning's box, from line 0 to line 2
+    assert image.getpixel((50, 150)) == REGIONS
+    assert image.getpixel((50, 144)) == REGIONS  # a disc, not a dot
+    assert REGIONS not in colours(draw(page))
+
+
+def test_true_boxes_given(task: Task) -> None:
+    page = colophons.load(task.folder, "test")[0]
+    image = draw(page, truth=[[5, 5, 35, 35]])
+    assert image.getpixel((5, 20)) == TRUTH
+    assert TRUTH not in colours(draw(page))
