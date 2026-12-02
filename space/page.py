@@ -1,5 +1,5 @@
-"""The Space's pages: the leaderboards in tabs, one per subtask, each with its task's upload form; the tabs alone for
-the workshop's website; and a submission's result. Everything a participant wrote is escaped.
+"""The Space's pages: the leaderboards in tabs, one per subtask, each with its task's upload form behind a button; the
+tabs alone for the workshop's website; and a submission's result. Everything a participant wrote is escaped.
 
 A tab's address is its leaderboard's id (`/#decorations-region`, `/embed#beginnings-linking`). A few lines of script
 show one tab at a time; without them, the leaderboards follow one another, the tab bar linking to each."""
@@ -37,6 +37,12 @@ label span { font-weight: 400; color: var(--muted); font-size: 0.9em; }
 input[type=text] { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; }
 button { justify-self: start; font: inherit; padding: 4px 14px; border: 0; border-radius: 4px;
   background: var(--accent); color: #fff; cursor: pointer; }
+/* The upload form, folded behind a button under the table. */
+details.submit { margin: 1rem 0; text-align: center; }
+details.submit > summary { display: inline-block; list-style: none; padding: 6px 22px; border-radius: 4px;
+  background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; user-select: none; }
+details.submit > summary::-webkit-details-marker { display: none; }
+details.submit > form { margin: 0.75rem auto 0; text-align: left; }
 pre { background: var(--soft); padding: 0.75rem; border-radius: 6px; white-space: pre-wrap; }
 ul.problems li { margin: 0.2rem 0; }
 a { color: var(--accent); }
@@ -84,27 +90,18 @@ TABS = """
 """
 
 
-def index(tasks: list[dict[str, Any]], closes: datetime | None, is_open: bool) -> str:
-    """The main page: a tab per leaderboard, each with its task's ways to submit and its upload form."""
+def index(tasks: list[dict[str, Any]], is_open: bool) -> str:
+    """The main page: a tab per leaderboard, each with its task's upload form behind a button, while submissions are
+    open."""
 
-    def how(task: dict[str, Any]) -> str:
-        name = escape(task["task"])
-        if not is_open:
-            return ""
-        return (
-            f"<p>Submit from the task's notebook, whose last cell sends test's predictions (<code>submit(predictions, "
-            f'team="your team", task="{name}", description="what this run is")</code>), from the command line '
-            f'(<code>dh--lorentz--toolkit submit {name} predictions.json --team "your team"</code>), or with this '
-            f"form:</p>{_form(task['task'])}"
-        )
+    def form(task: dict[str, Any]) -> str:
+        return f'<details class="submit"><summary>Submit</summary>{_form(task["task"])}</details>' if is_open else ""
 
     return _document(
         "Leaderboard",
-        "<h1>Universal Access to Medieval Manuscripts: the leaderboard</h1>"
-        '<p class="muted">Lorentz Center, Leiden, 7-11 December 2026.</p>'
-        f"<p>{_closing(closes, is_open)} A team submits as often as it likes. Every run is scored on all of test "
-        "with the toolkit's own metric, the one participants run on dev, and ranked on each of its task's "
-        "leaderboards; ties go to the earlier run.</p>" + _tabs(tasks, how),
+        "<h1>Leaderboard</h1>"
+        '<p class="muted">Universal Access to Medieval Manuscripts<br>Lorentz Center, Leiden, 7-11 December 2026.</p>'
+        + _tabs(tasks, form),
     )
 
 
@@ -194,14 +191,6 @@ def closing_time(closes: datetime) -> str:
     """The closing time on Leiden's clock: `Friday 11 December 2026 at 23:59 CET`."""
     when = closes.astimezone(LEIDEN)
     return f"{when:%A} {when.day} {when:%B %Y} at {when:%H:%M} CET"
-
-
-def _closing(closes: datetime | None, is_open: bool) -> str:
-    if closes is None:
-        return "Submissions are open."
-    if is_open:
-        return f"Submissions are open until {closing_time(closes)}."
-    return f"Submissions closed on {closing_time(closes)}."
 
 
 def _short_time(time: str) -> str:

@@ -148,8 +148,8 @@ def test_submissions_close(client: TestClient, clock: Clock, folder: Path) -> No
     assert response.json() == {"problems": ["Submissions closed on Friday 11 December 2026 at 23:59 CET."]}
     assert len(stored(folder)) == 1
     index = client.get("/").text
-    assert "Submissions closed on Friday 11 December 2026 at 23:59 CET." in index
     assert "<form" not in index
+    assert "<summary>Submit</summary>" not in index
 
 
 def test_a_body_over_10_mb_is_refused(client: TestClient, folder: Path) -> None:
@@ -393,9 +393,11 @@ def test_the_page(client: TestClient) -> None:
     client.post("/api/submit", json=body())
     text = client.get("/").text
     assert "Find the colophons" in text
-    assert "Submissions are open until Friday 11 December 2026 at 23:59 CET." in text
-    assert 'submit(predictions, team="your team", task="colophons"' in text
-    assert '<form method="post" action="submit"' in text
+    assert '<h1>Leaderboard</h1><p class="muted">Universal Access to Medieval Manuscripts<br>Lorentz Center' in text
+    # Nothing more than the heading above the tabs; the form folded behind its button under the table.
+    assert "Submissions are open" not in text
+    assert "submit(predictions" not in text
+    assert '</table></div><details class="submit"><summary>Submit</summary><form method="post" action="submit"' in text
     assert "<table>" in text
 
 
@@ -516,7 +518,6 @@ def test_a_tab_per_leaderboard_each_with_its_tasks_form(
     service.submit(body(team="Scriptorium"), "test")
     with TestClient(create_app(service=service)) as client:
         text = client.get("/").text
-    assert "ranked on each of its task's leaderboards" in text
     nav = re.search(r'<nav class="tabs"[^>]*>(.*?)</nav>', text).group(1)
     assert re.findall(r'<a href="#([\w-]+)">([^<]+)</a>', nav) == [
         ("colophons", "Colophons"),
@@ -530,7 +531,7 @@ def test_a_tab_per_leaderboard_each_with_its_tasks_form(
     assert "Ranked by Pages, lower is better." in sections["toy-pages"]
     for tab, task in (("colophons", "colophons"), ("toy-regions", "toy"), ("toy-pages", "toy")):
         assert f'<input type="hidden" name="task" value="{task}">' in sections[tab]
-        assert f'task="{task}"' in sections[tab]
+        assert sections[tab].count("<summary>Submit</summary>") == 1
     assert "<table>" in sections["colophons"]
     assert "No runs yet." in sections["toy-pages"]
 

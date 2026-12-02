@@ -329,7 +329,7 @@ def create_app(settings: Settings | None = None, service: Service | None = None)
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
-        return page.index([service.leaderboard(task) for task in service.answers], service.closes, service.is_open())
+        return page.index([service.leaderboard(task) for task in service.answers], service.is_open())
 
     @app.get("/embed", response_class=HTMLResponse)
     def embed(task: str | None = None) -> HTMLResponse:
