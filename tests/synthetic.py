@@ -256,7 +256,7 @@ def item(item_id: str, manuscript: str, photos: int = 0, **answer: Any) -> dict[
             "iconclass": [{"code": "73A5", "label": "annunciation"}],
             "kind": [{"nl": "miniatuur", "en": "miniature"}],
             "date": "ca. 1475-1500",
-            "size_mm": {"height": 80, "width": 60},
+            "dimensions": {"height": 80, "width": 60},
             "text": "Hours of the Virgin",
             "artist": "Anoniem",
         },
