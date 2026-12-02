@@ -12,6 +12,8 @@ CASES = {
     "beginnings": ("beginnings_task", ["0004", "0005"], ("rubrics", "incipits")),
     "decorations": ("decorations_task", ["0003", "0004", "0005"], ("random",)),
 }
+# What a notebook prints of its synthetic task's data, where a field was renamed in the real one.
+PRINTED = {"decorations": "dimensions: height 80 mm, width 60 mm"}
 
 
 def cells(name: str, kind: str) -> list[dict[str, Any]]:
@@ -38,7 +40,11 @@ def test_every_code_cell_parses(name: str) -> None:
 
 @pytest.mark.parametrize("name", CASES)
 def test_the_notebook_runs_on_a_task(
-    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+    name: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Its cells, the install and submit cells left out, with the task's folder set after the cell that names it."""
     fixture, test_ids, baselines = CASES[name]
@@ -55,6 +61,7 @@ def test_the_notebook_runs_on_a_task(
     predictions = json.loads((tmp_path / "predictions.json").read_text(encoding="utf-8"))
     assert list(predictions) == test_ids
     assert namespace["best"] in baselines
+    assert PRINTED.get(name, "") in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("name", CASES)
