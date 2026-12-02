@@ -50,13 +50,11 @@ def lines_box(first: int, last: int) -> list[int]:
 
 
 def colophon(first: int, last: int, **features: str) -> dict[str, Any]:
-    x, y, w, h = lines_box(first, last)
     return {
         "languages": ["lat"],
         "text": "Explicit liber.",
         "features": {**{feature: "no" for feature in FEATURES}, **features},
-        "regions": [[[x, y], [x + w, y], [x + w, y + h], [x, y + h]]],
-        "box": [x, y, w, h],
+        "boxes": [lines_box(first, last)],
         "lines": list(range(first, last + 1)),
         "lines_text": "\n".join(TEXTS[first : last + 1]),
     }

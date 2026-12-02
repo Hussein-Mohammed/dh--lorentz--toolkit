@@ -64,7 +64,7 @@ def test_submit_sends_arrays_as_lists() -> None:
 
 @pytest.mark.parametrize("status", [422, 403, 413])
 def test_a_refusal_raises_with_its_problems(status: int) -> None:
-    problems = ["Page 0005: 35 regions; at most 20 a page.", "Page 'x' isn't one of the split's pages."]
+    problems = ["Page 0005: 35 boxes; at most 20 a page.", "Page 'x' isn't one of the split's pages."]
     with stub_service((status, {"problems": problems})) as stub, pytest.raises(SubmissionError) as raised:
         submit.submit(PREDICTIONS, "Scriptorium", "colophons", url=stub.url)
     assert raised.value.problems == problems
@@ -117,7 +117,7 @@ def test_the_summary_gives_the_run_and_its_score() -> None:
         "Description: Boxes around the last lines",
         "F1 at IoU 0.5: 0.5000 (higher is better)",
         "precision 1.0000, recall 0.3333; F1 at IoU 0.25 0.5000, at 0.75 0.5000; mean IoU 0.3333",
-        "2 pages, 3 colophons, 1 regions: 1 found, 0 false positives, 2 missed",
+        "2 pages, 3 colophons, 1 boxes: 1 found, 0 false positives, 2 missed",
     ]
 
 

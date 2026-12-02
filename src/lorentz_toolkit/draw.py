@@ -1,4 +1,4 @@
-"""A page drawn with regions and lines, for notebooks."""
+"""A page drawn with boxes and lines, for notebooks."""
 
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 from lorentz_toolkit import geometry
 
 TRUTH = (0, 160, 60)  # the page's colophons
-REGIONS = (220, 0, 120)  # the regions given
+REGIONS = (220, 0, 120)  # the boxes given
 LINES = (0, 100, 255)  # the lines' baselines
 HEIGHT = 1000  # the height a page is scaled down to, by default
 
@@ -20,9 +20,8 @@ def draw(
     lines: bool = False,
     scale: float | None = None,
 ) -> Image.Image:
-    """The page's image with its colophons' regions (in green, when it has them and `truth`), the given regions (in
-    magenta: `{"box": ...}` or `{"polygon": ...}`, as a submission gives them), and the lines' baselines (in blue,
-    when `lines`).
+    """The page's image with its colophons' boxes (in green, when it has them and `truth`), the given boxes (in
+    magenta: `{"box": [x, y, w, h]}`, as a submission gives them), and the lines' baselines (in blue, when `lines`).
 
     `scale` multiplies the image's size; by default, the page is scaled down to at most 1000 pixels high.
     """
@@ -39,10 +38,10 @@ def draw(
             _polyline(canvas, line["baseline"], scale, LINES, max(1, width // 2), closed=False)
     if truth:
         for colophon in page.get("colophons", []):
-            for region in colophon["regions"]:
-                _polyline(canvas, region, scale, TRUTH, width, closed=True)
+            for box in colophon["boxes"]:
+                _polyline(canvas, geometry.box_to_polygon(box), scale, TRUTH, width, closed=True)
     for region in regions or []:
-        _polyline(canvas, geometry.region_to_polygon(region), scale, REGIONS, width, closed=True)
+        _polyline(canvas, geometry.box_to_polygon(region["box"]), scale, REGIONS, width, closed=True)
     return image
 
 

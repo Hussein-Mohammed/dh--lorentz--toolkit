@@ -122,28 +122,48 @@ def test_test_with_colophons(task: Task) -> None:
     assert only_problem(task) == "test, page 0005: it gives its colophons, which test's pages mustn't."
 
 
-def test_a_region_outside_its_page(task: Task) -> None:
+@pytest.mark.parametrize("box", [[10, 154, 91, 30], [10, 154, 80, 47], [-1, 154, 80, 30], [10, -2, 80, 30]])
+def test_a_box_outside_its_page(task: Task, box: list[int]) -> None:
     def move(pages: list[dict[str, Any]]) -> None:
-        pages[0]["colophons"][0]["regions"][0][1] = [120, 154]
+        pages[0]["colophons"][0]["boxes"].append(box)
 
     edit_pages(task.folder / "dev" / "metadata.jsonl", move)
-    assert only_problem(task) == "dev, page 0003: colophon 1: a region of its goes outside the page."
+    assert only_problem(task) == "dev, page 0003: colophon 1: a box of its goes outside the page."
+
+
+def test_a_box_to_the_pages_edge_is_inside_it(task: Task) -> None:
+    edit_pages(
+        task.folder / "dev" / "metadata.jsonl", lambda pages: pages[0]["colophons"][0].update(boxes=[[0, 0, 100, 200]])
+    )
+    assert validate("colophons", task.folder) == []
 
 
 @pytest.mark.parametrize(
-    ("regions", "problem"),
+    ("boxes", "problem"),
     [
-        (None, "it has no regions"),
-        ([], "it has no regions"),
-        ([[[10, 10], [20, 10]]], "a region of its isn't a polygon of three points or more"),
+        (None, "it has no boxes"),
+        ([], "it has no boxes"),
+        ([[10, 10, 20]], "a box of its isn't [x, y, w, h] with a positive width and height"),
+        ([[10, 10, "20", 20]], "a box of its isn't [x, y, w, h] with a positive width and height"),
+        ([[10, 10, 20, 20], [10, 50, 0, 20]], "a box of its isn't [x, y, w, h] with a positive width and height"),
+        ([[[10, 10], [20, 10], [20, 20]]], "a box of its isn't [x, y, w, h] with a positive width and height"),
     ],
 )
-def test_a_colophon_without_proper_regions(task: Task, regions: Any, problem: str) -> None:
+def test_a_colophon_without_proper_boxes(task: Task, boxes: Any, problem: str) -> None:
     def replace(pages: list[dict[str, Any]]) -> None:
-        pages[0]["colophons"][0]["regions"] = regions
+        pages[0]["colophons"][0]["boxes"] = boxes
 
     edit_pages(task.folder / "train" / "metadata.jsonl", replace)
     assert only_problem(task) == f"train, page 0001: colophon 1: {problem}."
+
+
+def test_a_colophon_given_by_polygons_only(task: Task) -> None:
+    def replace(pages: list[dict[str, Any]]) -> None:
+        pages[0]["colophons"][0]["regions"] = [[[10, 10], [20, 10], [20, 20]]]
+        del pages[0]["colophons"][0]["boxes"]
+
+    edit_pages(task.folder / "train" / "metadata.jsonl", replace)
+    assert only_problem(task) == "train, page 0001: colophon 1: it has no boxes."
 
 
 def test_a_sample_submission_that_fails_its_check(task: Task) -> None:
@@ -170,6 +190,13 @@ def test_answers_of_another_size(task: Task) -> None:
     edit_pages(task.answers_file, lambda answers: answers[0].update(height=300))
     assert only_problem(task, with_answers=True) == (
         "The answers: Page 0005: the answers give another size than its record."
+    )
+
+
+def test_answers_with_a_box_outside_its_page(task: Task) -> None:
+    edit_pages(task.answers_file, lambda answers: answers[1]["colophons"][1]["boxes"].append([50, 190, 20, 20]))
+    assert only_problem(task, with_answers=True) == (
+        "The answers: Page 0006: colophon 2: a box of its goes outside the page."
     )
 
 

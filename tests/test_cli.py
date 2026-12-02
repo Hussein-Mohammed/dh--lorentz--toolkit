@@ -45,7 +45,7 @@ def test_evaluate_on_dev(task: Task, tmp_path: Path, capsys: pytest.CaptureFixtu
     out = capsys.readouterr().out
     # The keywords find dev's first colophon (lines 8 and 9), and only half its second (lines 6 to 9): IoU 0.46.
     assert out.startswith("F1 at IoU 0.5: 0.5000 (higher is better)\n")
-    assert "2 pages, 2 colophons, 2 regions: 1 found, 1 false positives, 1 missed" in out
+    assert "2 pages, 2 colophons, 2 boxes: 1 found, 1 false positives, 1 missed" in out
     written = json.loads(scores.read_text(encoding="utf-8"))
     assert written["value"] == 0.5
     assert written["diagnostics"]["by_manuscript"]["m0002"]["recall"] == 1.0
@@ -56,7 +56,7 @@ def test_evaluate_on_test_with_the_answers(task: Task, tmp_path: Path, capsys: p
     predictions.write_text(json.dumps({"0005": [{"box": lines_box(8, 9)}]}), encoding="utf-8")
     arguments = ["evaluate", "colophons", str(predictions), "--folder", str(task.folder)]
     assert cli.main([*arguments, "--answers", str(task.answers_file)]) == 0
-    assert "3 colophons, 1 regions: 1 found, 0 false positives, 2 missed" in capsys.readouterr().out
+    assert "3 colophons, 1 boxes: 1 found, 0 false positives, 2 missed" in capsys.readouterr().out
 
 
 def test_evaluate_refuses_an_invalid_submission(task: Task, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

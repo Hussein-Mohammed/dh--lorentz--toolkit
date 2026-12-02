@@ -1,8 +1,9 @@
-"""Find the colophons: for every page, a region for each colophon on it.
+"""Find the colophons: for every page, a box for each colophon on it.
 
-A submission gives, by the pages' `id`, a list of regions, `{"box": [x, y, w, h]}` or `{"polygon": [[x, y], ...]}`,
-in the page image's pixels. A colophon is found when a region overlaps it by at least half (IoU >= 0.5), each region
-finding one colophon at most; the score is F1 over all colophons.
+A submission gives, by the pages' `id`, a list of boxes, `{"box": [x, y, w, h]}`, in the page image's pixels. The
+answers give each colophon as one box, or one box per part when it runs over columns. A colophon is found when a
+submitted box overlaps any one of its boxes by at least half (IoU >= 0.5), each submitted box finding one colophon at
+most and each colophon found once at most; the score is F1 over all colophons.
 """
 
 import json
@@ -26,7 +27,7 @@ HEADLINE = "F1 at IoU 0.5"
 THRESHOLD = 0.5
 OTHER_THRESHOLDS = (0.25, 0.75)
 
-# At most this many regions a page: pages hold one to three colophons, and the cap bounds scoring's cost.
+# At most this many boxes a page: pages hold one to three colophons, and the cap bounds scoring's cost.
 MAX_REGIONS = 20
 
 # The diagnostics shown to participants for a test score. Those by manuscript and by feature stay with the organisers:
@@ -119,63 +120,63 @@ def check_submission(predictions: Any, pages: Answers | Iterable[Page]) -> list[
 
     `pages`: the split's pages by `id` (as `answers` gives them), or its pages as `load` gives them; each needs its
     `width` and `height`. A page without predictions isn't a problem: its colophons count as missed. A page with more
-    than `MAX_REGIONS` regions is one problem, its regions left unchecked.
+    than `MAX_REGIONS` boxes is one problem, its boxes left unchecked.
     """
     if not isinstance(pages, Mapping):
         pages = {page["id"]: page for page in pages}
     if not isinstance(predictions, Mapping):
-        return ["The submission isn't a mapping of the pages' ids to their regions."]
+        return ["The submission isn't a mapping of the pages' ids to their boxes."]
     problems = []
     for page_id, regions in predictions.items():
         if page_id not in pages:
             problems.append(f"Page {page_id!r} isn't one of the split's pages.")
             continue
         if not isinstance(regions, list):
-            problems.append(f"Page {page_id}: its regions aren't a list.")
+            problems.append(f"Page {page_id}: its boxes aren't a list.")
             continue
         if len(regions) > MAX_REGIONS:
-            problems.append(f"Page {page_id}: {len(regions)} regions; at most {MAX_REGIONS} a page.")
+            problems.append(f"Page {page_id}: {len(regions)} boxes; at most {MAX_REGIONS} a page.")
             continue
         page = pages[page_id]
         for number, region in enumerate(regions, start=1):
             problem = _region_problem(region, page["width"], page["height"])
             if problem:
-                problems.append(f"Page {page_id}, region {number}: {problem}.")
+                problems.append(f"Page {page_id}, box {number}: {problem}.")
     return problems
 
 
 def evaluate(predictions: Predictions, answers: Answers) -> Score:
     """The predictions' F1 at IoU 0.5 over all colophons, with diagnostics.
 
-    The diagnostics: precision, recall and F1 at 0.5; F1 at 0.25 and 0.75; the mean IoU per colophon (its matched
-    region's, 0 when missed); the counts; recall and F1 by manuscript; recall by each visual feature's value.
+    A colophon's IoU with a submitted box is the highest over the colophon's boxes: a box around one part of a
+    colophon running over columns finds it. The diagnostics: precision, recall and F1 at 0.5; F1 at 0.25 and 0.75; the
+    mean IoU per colophon (its matched box's, 0 when missed); the counts; recall and F1 by manuscript; recall by each
+    visual feature's value.
     Raises `ValueError` when `check_submission` finds problems.
     """
     problems = check_submission(predictions, answers)
     if problems:
         more = f" (and {len(problems) - 3} more)" if len(problems) > 3 else ""
         raise ValueError("The predictions can't be scored: " + " ".join(problems[:3]) + more)
-    found: list[float] = []  # per colophon, its matched region's IoU, 0 when missed
+    found: list[float] = []  # per colophon, its matched box's IoU, 0 when missed
     by_manuscript: dict[str, dict[str, Any]] = defaultdict(lambda: {"pages": 0, "predictions": 0, "ious": []})
     by_feature: dict[tuple[str, str], list[float]] = defaultdict(list)
     n_predictions = 0
     for page_id, page in answers.items():
-        # Each region rasterised once, its overlaps with the others counted where their bounds meet.
         width, height = page["width"], page["height"]
-        truths = [geometry.mask(colophon["regions"], width, height) for colophon in page["colophons"]]
-        regions = [
-            geometry.mask([geometry.region_to_polygon(region)], width, height)
-            for region in predictions.get(page_id, [])
+        boxes = [region["box"] for region in predictions.get(page_id, [])]
+        ious = [
+            [max(geometry.iou(part, box, width, height) for part in colophon["boxes"]) for box in boxes]
+            for colophon in page["colophons"]
         ]
-        ious = [[geometry.mask_iou(truth, region) for region in regions] for truth in truths]
-        best = [0.0] * len(truths)
+        best = [0.0] * len(ious)
         for row, _, value in geometry.match(ious):
             best[row] = value
         found.extend(best)
-        n_predictions += len(regions)
+        n_predictions += len(boxes)
         manuscript = by_manuscript[page["manuscript"]]
         manuscript["pages"] += 1
-        manuscript["predictions"] += len(regions)
+        manuscript["predictions"] += len(boxes)
         manuscript["ious"].extend(best)
         for colophon, value in zip(page["colophons"], best, strict=True):
             for feature, feature_value in colophon.get("features", {}).items():
@@ -217,14 +218,14 @@ def summary(score: Score) -> str:
             f"{HEADLINE}: {score.value:.4f} (higher is better)",
             f"precision {d['precision']:.4f}, recall {d['recall']:.4f}; "
             f"F1 at IoU 0.25 {d['f1_iou_0.25']:.4f}, at 0.75 {d['f1_iou_0.75']:.4f}; mean IoU {d['mean_iou']:.4f}",
-            f"{d['pages']} pages, {d['colophons']} colophons, {d['predictions']} regions: "
+            f"{d['pages']} pages, {d['colophons']} colophons, {d['predictions']} boxes: "
             f"{d['true_positives']} found, {d['false_positives']} false positives, {d['misses']} missed",
         ]
     )
 
 
 def predict(pages: Iterable[Page], method: Callable[[Page], list[Region]]) -> dict[str, list[Region]]:
-    """A method's regions for every page, in the submission format: `{id: [region, ...]}`."""
+    """A method's boxes for every page, in the submission format: `{id: [{"box": [x, y, w, h]}, ...]}`."""
     return {page["id"]: method(page) for page in pages}
 
 
@@ -326,26 +327,22 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
+def _is_box(box: Any) -> bool:
+    return isinstance(box, list) and len(box) == 4 and all(_is_number(value) for value in box)
+
+
 def _region_problem(region: Any, width: int, height: int) -> str | None:
-    """What's wrong with a submitted region, or None."""
-    if not isinstance(region, Mapping) or ("box" in region) == ("polygon" in region):
-        return 'neither a box nor a polygon: give {"box": [x, y, w, h]} or {"polygon": [[x, y], ...]}'
-    if "box" in region:
-        box = region["box"]
-        if not isinstance(box, list) or len(box) != 4 or not all(_is_number(value) for value in box):
-            return "its box isn't four numbers [x, y, w, h]"
-        if box[2] <= 0 or box[3] <= 0:
-            return "a box of zero width or height"
-    else:
-        polygon = region["polygon"]
-        if not isinstance(polygon, list) or not all(
-            isinstance(point, list) and len(point) == 2 and all(_is_number(value) for value in point)
-            for point in polygon
-        ):
-            return "its polygon isn't a list of [x, y] points"
-        if len(polygon) < 3:
-            return "a polygon of fewer than three points"
-    if geometry.area([geometry.region_to_polygon(region)], width, height) == 0:
+    """What's wrong with a submitted box, or None."""
+    if isinstance(region, Mapping) and "polygon" in region:
+        return 'a polygon, which isn\'t scored: give a box, {"box": [x, y, w, h]}'
+    if not isinstance(region, Mapping) or "box" not in region:
+        return 'not a box: give {"box": [x, y, w, h]}'
+    box = region["box"]
+    if not _is_box(box):
+        return "its box isn't four numbers [x, y, w, h]"
+    if box[2] <= 0 or box[3] <= 0:
+        return "a box of zero width or height"
+    if geometry.area(box, width, height) == 0:
         return f"entirely outside its page ({width} × {height} pixels)"
     return None
 
@@ -353,13 +350,13 @@ def _region_problem(region: Any, width: int, height: int) -> str | None:
 def _colophon_problems(colophons: Sequence[Mapping[str, Any]], width: Any, height: Any) -> list[str]:
     problems = []
     for number, colophon in enumerate(colophons, start=1):
-        regions = colophon.get("regions")
-        if not isinstance(regions, list) or not regions:
-            problems.append(f"colophon {number}: it has no regions")
-        elif not all(isinstance(region, list) and len(region) >= 3 for region in regions):
-            problems.append(f"colophon {number}: a region of its isn't a polygon of three points or more")
-        elif not all(0 <= x <= width and 0 <= y <= height for region in regions for x, y in region):
-            problems.append(f"colophon {number}: a region of its goes outside the page")
+        boxes = colophon.get("boxes")
+        if not isinstance(boxes, list) or not boxes:
+            problems.append(f"colophon {number}: it has no boxes")
+        elif not all(_is_box(box) and box[2] > 0 and box[3] > 0 for box in boxes):
+            problems.append(f"colophon {number}: a box of its isn't [x, y, w, h] with a positive width and height")
+        elif not all(0 <= x <= width - w and 0 <= y <= height - h for x, y, w, h in boxes):
+            problems.append(f"colophon {number}: a box of its goes outside the page")
     return problems
 
 

@@ -4,85 +4,58 @@ import random
 import pytest
 from PIL import Image, ImageChops, ImageDraw
 
-from lorentz_toolkit.geometry import area, box_to_polygon, iou, match, region_to_polygon
-
-
-def box(x: float, y: float, w: float, h: float) -> list[list[tuple[float, float]]]:
-    """A region of one part, a box."""
-    return [box_to_polygon([x, y, w, h])]
+from lorentz_toolkit.geometry import area, box_to_polygon, iou, match, pixels
 
 
 def test_a_box_covers_its_corners_inclusive() -> None:
-    assert area(box(0, 0, 9, 9), 100, 100) == 100
+    assert area([0, 0, 9, 9], 100, 100) == 100
+    assert pixels([0, 0, 9, 9], 100, 100) == (0, 0, 9, 9)
 
 
-def test_identical_regions_have_an_iou_of_1() -> None:
-    assert iou(box(10, 20, 30, 40), box(10, 20, 30, 40), 100, 100) == 1.0
+def test_box_to_polygon_gives_the_corners() -> None:
+    assert box_to_polygon([5, 10, 20, 30]) == [(5, 10), (25, 10), (25, 40), (5, 40)]
 
 
-def test_disjoint_regions_have_an_iou_of_0() -> None:
-    assert iou(box(0, 0, 9, 9), box(50, 50, 9, 9), 100, 100) == 0.0
+def test_identical_boxes_have_an_iou_of_1() -> None:
+    assert iou([10, 20, 30, 40], [10, 20, 30, 40], 100, 100) == 1.0
 
 
-def test_touching_regions_share_their_edge() -> None:
-    # Outlines are included: two boxes meeting at x = 9 share that column of 10 pixels.
-    assert iou(box(0, 0, 9, 9), box(9, 0, 9, 9), 100, 100) == pytest.approx(10 / 190)
+def test_disjoint_boxes_have_an_iou_of_0() -> None:
+    assert iou([0, 0, 9, 9], [50, 50, 9, 9], 100, 100) == 0.0
 
 
-def test_a_region_inside_one_of_twice_its_area_has_an_iou_of_half() -> None:
-    inner, outer = box(0, 0, 9, 9), box(0, 0, 19, 9)
+def test_touching_boxes_share_their_edge() -> None:
+    # Edges are included: two boxes meeting at x = 9 share that column of 10 pixels.
+    assert iou([0, 0, 9, 9], [9, 0, 9, 9], 100, 100) == pytest.approx(10 / 190)
+
+
+def test_a_box_inside_one_of_twice_its_area_has_an_iou_of_half() -> None:
+    inner, outer = [0, 0, 9, 9], [0, 0, 19, 9]
     assert area(inner, 100, 100) * 2 == area(outer, 100, 100)
     assert iou(inner, outer, 100, 100) == 0.5
 
 
-def test_a_box_and_the_same_box_as_a_polygon_have_an_iou_of_1() -> None:
-    as_box = region_to_polygon({"box": [5, 5, 30, 40]})
-    as_polygon = region_to_polygon({"polygon": [[5, 5], [35, 5], [35, 45], [5, 45]]})
-    assert iou([as_box], [as_polygon], 100, 100) == 1.0
+def test_the_iou_is_symmetric() -> None:
+    assert iou([0, 0, 9, 9], [5, 3, 20, 20], 100, 100) == iou([5, 3, 20, 20], [0, 0, 9, 9], 100, 100)
 
 
-def test_a_region_partly_outside_the_page_is_clipped() -> None:
+def test_a_box_partly_outside_the_page_is_clipped() -> None:
     # Without clipping, the IoU would be 100 / 400.
-    assert iou(box(-10, -10, 19, 19), box(0, 0, 9, 9), 100, 100) == 1.0
-    assert area(box(95, 95, 20, 20), 100, 100) == 25
+    assert iou([-10, -10, 19, 19], [0, 0, 9, 9], 100, 100) == 1.0
+    assert area([95, 95, 20, 20], 100, 100) == 25
 
 
-def test_a_region_outside_the_page_has_no_area_and_no_overlap() -> None:
-    assert area(box(100, 0, 10, 10), 100, 100) == 0
-    assert iou(box(100, 0, 10, 10), box(100, 0, 10, 10), 100, 100) == 0.0
-    assert iou(box(100, 0, 10, 10), box(0, 0, 9, 9), 100, 100) == 0.0
+def test_a_box_outside_the_page_has_no_area_and_no_overlap() -> None:
+    assert pixels([100, 0, 10, 10], 100, 100) is None
+    assert area([100, 0, 10, 10], 100, 100) == 0
+    assert iou([100, 0, 10, 10], [100, 0, 10, 10], 100, 100) == 0.0
+    assert iou([100, 0, 10, 10], [0, 0, 9, 9], 100, 100) == 0.0
 
 
 def test_fractional_coordinates_are_rounded_half_up() -> None:
-    assert iou(box(0.4, 0.4, 9, 9), box(0, 0, 9, 9), 100, 100) == 1.0
-    assert iou(box(0.5, 0.5, 9, 9), box(1, 1, 9, 9), 100, 100) == 1.0
-
-
-def test_triangles_against_a_box() -> None:
-    triangle = [[(0, 0), (20, 0), (0, 20)]]
-    value = iou(triangle, box(0, 0, 20, 20), 100, 100)
-    assert 0.45 < value < 0.6
-    assert iou(triangle, box(0, 0, 20, 20), 100, 100) == iou(box(0, 0, 20, 20), triangle, 100, 100)
-
-
-def test_a_region_in_two_parts_is_their_union() -> None:
-    parts = box(0, 0, 9, 9) + box(20, 0, 9, 9)
-    assert area(parts, 100, 100) == 200
-    assert iou(parts, box(0, 0, 29, 9), 100, 100) == pytest.approx(200 / 300)
-    assert iou(parts, box(0, 0, 9, 9), 100, 100) == 0.5
-    assert iou(box(0, 0, 29, 9), parts, 100, 100) == iou(parts, box(0, 0, 29, 9), 100, 100)
-
-
-def test_overlapping_parts_count_once() -> None:
-    parts = box(0, 0, 9, 9) + box(5, 0, 9, 9)
-    assert area(parts, 100, 100) == 150
-    assert iou(parts, box(0, 0, 14, 9), 100, 100) == 1.0
-
-
-def test_empty_regions() -> None:
-    assert area([], 100, 100) == 0
-    assert iou([], box(0, 0, 9, 9), 100, 100) == 0.0
-    assert iou([[]], box(0, 0, 9, 9), 100, 100) == 0.0
+    assert iou([0.4, 0.4, 9, 9], [0, 0, 9, 9], 100, 100) == 1.0
+    assert iou([0.5, 0.5, 9, 9], [1, 1, 9, 9], 100, 100) == 1.0
+    assert pixels([-1.5, -0.5, 3, 3], 100, 100) == (0, 0, 2, 3)
 
 
 def test_matching_takes_the_best_pairs_first() -> None:
@@ -110,37 +83,31 @@ def test_matching_is_one_to_one_and_deterministic() -> None:
     assert all(match(ious) == pairs for _ in range(3))
 
 
-def whole_page(polygons: list[list[tuple[float, float]]], width: int, height: int) -> Image.Image:
-    """The polygons drawn on the whole page, the plainest way, coordinates rounded half up."""
+def drawn(box: list[float], width: int, height: int) -> Image.Image:
+    """The box filled on the whole page, its outline included, its corners rounded half up."""
     page = Image.new("1", (width, height), 0)
-    for polygon in polygons:
-        points = [(math.floor(x + 0.5), math.floor(y + 0.5)) for x, y in polygon]
-        ImageDraw.Draw(page).polygon(points, fill=255, outline=255)
+    corners = [(math.floor(x + 0.5), math.floor(y + 0.5)) for x, y in box_to_polygon(box)]
+    ImageDraw.Draw(page).polygon(corners, fill=255, outline=255)
     return page
 
 
-def pixels(image: Image.Image) -> int:
+def counted(image: Image.Image) -> int:
     return image.width * image.height - image.histogram()[0]
 
 
-def test_iou_and_area_are_the_pages_own_pixels() -> None:
-    """Rasterised on the regions' bounds only, they give what whole-page masks give, for any polygons."""
+def test_iou_and_area_are_the_pixels_a_drawn_box_covers() -> None:
+    """Counted from the boxes' bounds, they give what boxes filled on the whole page give."""
     generator = random.Random(11)
 
-    def region(width: int, height: int) -> list[list[tuple[float, float]]]:
-        return [
-            [
-                (generator.uniform(-0.2 * width, 1.2 * width), generator.uniform(-0.2 * height, 1.2 * height))
-                for _ in range(generator.randint(3, 7))
-            ]
-            for _ in range(generator.choice([1, 1, 2]))
-        ]
+    def box(width: int, height: int) -> list[float]:
+        x, y = generator.uniform(-0.2 * width, 1.1 * width), generator.uniform(-0.2 * height, 1.1 * height)
+        return [x, y, generator.uniform(0.1, 0.6 * width), generator.uniform(0.1, 0.6 * height)]
 
     for _ in range(500):
         width, height = generator.randint(10, 120), generator.randint(10, 120)
-        a, b = region(width, height), region(width, height)
-        page_a, page_b = whole_page(a, width, height), whole_page(b, width, height)
-        shared = pixels(ImageChops.logical_and(page_a, page_b))
-        union = pixels(page_a) + pixels(page_b) - shared
-        assert area(a, width, height) == pixels(page_a)
+        a, b = box(width, height), box(width, height)
+        page_a, page_b = drawn(a, width, height), drawn(b, width, height)
+        shared = counted(ImageChops.logical_and(page_a, page_b))
+        union = counted(page_a) + counted(page_b) - shared
+        assert area(a, width, height) == counted(page_a)
         assert iou(a, b, width, height) == (shared / union if union else 0.0)
