@@ -12,8 +12,8 @@ With Python 3.10 or newer, from GitHub:
 pip install git+https://github.com/NWO-Vidi-MsPhys/dh--lorentz--toolkit
 ```
 
-In a notebook (in Colab, say), the same with `%pip install`. The one dependency is Pillow, 11.2 or newer. Where an
-older Pillow is installed, it's upgraded, and the notebook may ask to restart its runtime.
+In a notebook (in Colab, say), the same with `%pip install`. The one dependency is Pillow, 9.0 or newer, which Colab
+already has.
 
 For development, from a clone:
 
