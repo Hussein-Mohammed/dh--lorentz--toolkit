@@ -5,7 +5,8 @@ loading each task's data, drawing its pages, simple baselines, and the task's me
 leaderboard.
 
 ## Preparations
-Download the data from the surfdrive as described on the site: https://nwo-vidi-msphys.github.io/dh--lorentz--site/
+
+Download the data from SURFdrive as described on the site: https://nwo-vidi-msphys.github.io/dh--lorentz--site/practical/#data
 
 ## Install
 
