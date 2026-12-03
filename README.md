@@ -4,6 +4,9 @@ A toolkit for the workshop "Universal Access to Medieval Manuscripts" (7-11 Dece
 loading each task's data, drawing its pages, simple baselines, and the task's metric, the same that scores the
 leaderboard.
 
+## Preparations
+Download the data from the surfdrive as described on the site: https://nwo-vidi-msphys.github.io/dh--lorentz--site/
+
 ## Install
 
 With Python 3.10 or newer, from GitHub:
