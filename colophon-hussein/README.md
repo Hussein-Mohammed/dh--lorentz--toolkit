@@ -11,3 +11,5 @@ python colophon-hussein/run.py learned
 ```
 
 Each run prints the dev score and writes the test predictions to `output/` (nothing is submitted).
+
+Also: `handwriting-styles/` groups each page's lines by handwriting style and draws them in colour (see its README).
