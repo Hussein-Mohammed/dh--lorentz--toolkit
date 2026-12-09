@@ -2,6 +2,7 @@
 
 - `rules.py`: box the last run of lines with a colophon word plus 3 lines, else the last 3 lines.
 - `learned.py`, `features.py`: score every line (text model and gradient boosting), then box the best run of lines.
+- `handwriting-styles/`: group each page's lines by handwriting style and draw them in colour (see its README).
 
 With the data in `data/colophons/` and `pip install -r colophon-hussein/requirements.txt`:
 
