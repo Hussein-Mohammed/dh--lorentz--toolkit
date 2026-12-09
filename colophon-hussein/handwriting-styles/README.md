@@ -13,7 +13,7 @@ colophons task's `metadata.jsonl` (Kraken polygons) from `data/colophons/` at th
    `python check_setup.py` to check everything.
 
 The fit state `states/colophons_train.pt` (codebook from the train pages) is included; it was made with
-`python -m hsi slim-state`.
+`python -m hsi slim-state --state <full fit state> --out states/colophons_train.pt`.
 
 ## Run
 

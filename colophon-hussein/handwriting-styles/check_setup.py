@@ -308,7 +308,9 @@ def check_state(state_path, how, model):
         miss(
             "fit state",
             f"{state_path or PKG / 'states' / 'colophons_train.pt'} does not exist (from {how})",
-            "states/colophons_train.pt comes with this folder: update your clone (git pull)",
+            "states/colophons_train.pt comes with this folder: update your clone (git pull)"
+            if how == "default"
+            else f"fix {'--state' if how == 'option' else 'HSI_STATE'}, or leave it unset to use the included state",
         )
         return
     try:

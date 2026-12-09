@@ -20,7 +20,7 @@ class FitState:
     codebook: torch.Tensor  # [K, D]
     fit_descriptors: torch.Tensor  # [N_fit, K * D]
     fit_names: list[str]  # relative paths of the fit pages
-    fit_keys: list[str]  # content key (pages.page_digest) per fit page
+    fit_keys: list[str]  # content key (file size and SHA-1) per fit page
     model_fingerprint: str
     pca: dict | None = None  # mean, components, std, n_fit
     fit_dir: str = ""

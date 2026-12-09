@@ -13,7 +13,10 @@ from ..state import FitState
 def run(args) -> int:
     st = FitState.load(args.state)
     weights, file_sha = checkpoint_fingerprints(args.model)
-    st.check_model(weights, file_sha)
+    if st.model_fingerprint not in (weights, file_sha):
+        raise SystemExit(
+            f"[ERROR] {args.state} was not built with {args.model}; pass --model <the checkpoint it was built with>"
+        )
     out = Path(args.out)
     if out.exists() and out.resolve() == Path(args.state).resolve():
         raise SystemExit("[ERROR] --out must differ from --state")

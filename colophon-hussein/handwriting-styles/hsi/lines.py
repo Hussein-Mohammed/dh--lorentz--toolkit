@@ -1,8 +1,8 @@
 """Text-line descriptors: VLAD of the patch tokens inside each text-line
 polygon of a page (for example Kraken lines).
 
-The page is embedded once, with the windows of the page descriptor
-(``encoder.PageEncoder``). Every patch token goes to the unit (a line, or a
+The page is embedded once, in 224-pixel windows on a 56-pixel grid
+(``pages.window_origins``). Every patch token goes to the unit (a line, or a
 horizontal piece of a line) whose label covers the token's patch centre,
 and is kept when it also passes the foreground gate. Pixels inside the
 polygons of two lines go to the line with the nearer baseline (or to none,
@@ -67,7 +67,7 @@ def prepare_page(img: np.ndarray, scale: float, tile_size: int, gray: bool = Fal
     """Optionally grey (channel mean, in all three channels), resize by
     ``scale`` (area interpolation down, cubic up), pad with white at the
     bottom and right to at least one window and, with ``stride``, until the
-    windows reach the bottom and right edges (the page encoder leaves a
+    windows reach the bottom and right edges (the window grid leaves a
     strip narrower than the stride there)."""
     cv2 = _cv()
     if gray:
