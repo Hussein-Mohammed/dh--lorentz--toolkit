@@ -63,14 +63,12 @@ class FitState:
     def load(cls, path) -> FitState:
         path = Path(path)
         if not path.is_file():
-            raise FileNotFoundError(f"fit state not found: {path} (build one with: python -m hsi fit ...)")
+            raise FileNotFoundError(f"fit state not found: {path}")
         blob = torch.load(path, map_location="cpu", weights_only=True)
         if blob.get("format") != STATE_FORMAT:
             raise SystemExit(
                 f"[ERROR] {path} was built by another version of this package "
-                f"(format {blob.get('format')!r}, expected {STATE_FORMAT}); "
-                f"rebuild it with: python -m hsi fit --fit-dir <fit pages> "
-                f"--state {path}"
+                f"(format {blob.get('format')!r}, expected {STATE_FORMAT})"
             )
         return cls(
             settings=EncoderSettings.from_dict(blob["settings"]),
@@ -96,9 +94,7 @@ class FitState:
         if self.model_fingerprint not in fingerprints:
             raise SystemExit(
                 f"[ERROR] the fit state {self.path} was built with a different model "
-                "checkpoint; descriptors of different models are not comparable. "
-                "Download student.pth again (README.md) or rebuild the state with: "
-                "python -m hsi fit ..."
+                "checkpoint; download student.pth again (README.md)"
             )
 
     def summary(self) -> str:
@@ -117,20 +113,3 @@ class FitState:
             f"codebook {tuple(self.codebook.shape)}; {pca}; foreground gate "
             f"{s.ink_threshold:g}; window overlap {s.overlap:g}"
         )
-
-
-def fit_page_mask(state: FitState, paths) -> list[bool]:
-    """Which of ``paths`` are fit-set pages (same content key)."""
-    import os
-
-    from .pages import page_digest
-
-    fit = set(state.fit_keys)
-    sizes = {k.split(":", 1)[0] for k in fit}
-    out = []
-    for p in paths:
-        if str(os.path.getsize(p)) not in sizes:  # cheap pre-filter
-            out.append(False)
-        else:
-            out.append(page_digest(p) in fit)
-    return out

@@ -1,4 +1,4 @@
-"""``python -m hsi <command>``: lines, fit, slim-state, info.
+"""``python -m hsi <command>``: lines, slim-state.
 
 Defaults: models/student.pth and states/colophons_train.pt of this folder
 (HSI_MODEL, HSI_STATE, DINOV3_REPO_DIR, HSI_DEVICE override them).
@@ -10,20 +10,6 @@ import argparse
 import contextlib
 import os
 import sys
-
-
-def _fraction(lo: float, hi: float, example: str):
-    def check(v: str) -> float:
-        try:
-            x = float(v)
-        except ValueError:
-            raise argparse.ArgumentTypeError(f"expected a number, got {v!r}") from None
-        if not lo <= x <= hi:
-            raise argparse.ArgumentTypeError(f"{x:g} is outside [{lo:g}, {hi:g}]; give a fraction, e.g. {example}")
-        return x
-
-    return check
-
 
 FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -76,45 +62,6 @@ def build_parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="command", metavar="command")
     sub.required = True
 
-    # ---------------- fit ----------------
-    p = sub.add_parser(
-        "fit",
-        help="build a fit state from a folder of pages (no labels)",
-        description="Fit the VLAD codebook, embed the fit pages and fit "
-        "the PCA-whitening; save everything as a fit state.",
-    )
-    p.add_argument("--fit-dir", required=True, help="folder of fit pages (searched recursively; labels unused)")
-    p.add_argument("--state", required=True, help="output file, e.g. states/colophons_train.pt")
-    p.add_argument(
-        "--codebook-pages",
-        type=int,
-        default=2000,
-        help="codebook from at most this many fit pages (random subset, "
-        "seed 42; default 2000, as in the evaluation code)",
-    )
-    p.add_argument(
-        "--max-fit-pages",
-        type=int,
-        default=0,
-        help="PCA and exemplar-SVM negatives from at most this many fit "
-        "pages (default 0 = all, as in the evaluation code)",
-    )
-    p.add_argument(
-        "--ink-threshold",
-        type=_fraction(0.0, 1.0, "0.04"),
-        default=0.04,
-        help="foreground gate: minimum ink fraction of a kept patch "
-        "(default 0.04; 0 keeps every patch, e.g. for cropped "
-        "handwriting fields with faint ink)",
-    )
-    p.add_argument(
-        "--overlap",
-        type=_fraction(0.0, 0.95, "0.75"),
-        default=0.75,
-        help="window overlap of the descriptors (default 0.75, stride 56)",
-    )
-    _common(p, state=False)
-
     # ---------------- lines ----------------
     p = sub.add_parser(
         "lines",
@@ -153,12 +100,6 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["vlad", "vlad-global", "mean"],
         help="per-unit descriptor: VLAD as for pages (default), VLAD without "
         "the per-centre normalisation, or the mean token",
-    )
-    g.add_argument(
-        "--pca",
-        default="none",
-        choices=["none", "state"],
-        help="PCA-whitening before grouping: none (default) or the fit state's (fitted on whole pages)",
     )
     g.add_argument(
         "--scale",
@@ -228,17 +169,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser(
         "slim-state",
         help="copy a fit state with only what 'lines' needs",
-        description="Write a copy of a fit state with the codebook, the encoder settings and the model "
-        "fingerprint only (no fit-page descriptors, no PCA): well under 1 MB, enough for 'lines' with --pca "
-        "none (the default). The model checkpoint is read to check that the state belongs to it.",
+        description="Copy a fit state with the codebook, encoder settings and model fingerprint only "
+        "(well under 1 MB). --model must be the checkpoint the state was built with.",
     )
-    p.add_argument("--state", required=True, help="the fit state to copy (built by 'fit')")
+    p.add_argument("--state", required=True, help="the fit state to copy")
     p.add_argument("--out", required=True, help="output file, e.g. states/colophons_train.pt")
     _common(p, state=False)
-
-    # ---------------- info ----------------
-    p = sub.add_parser("info", help="show model, fit state and DINOv3 code")
-    _common(p)
     return ap
 
 
@@ -252,7 +188,7 @@ def _console():
 def main(argv=None) -> int:
     _console()
     args = build_parser().parse_args(argv)
-    if getattr(args, "model", None) is None and args.command != "info":
+    if args.model is None:
         print("[ERROR] no model: pass --model <student.pth> or set HSI_MODEL", file=sys.stderr)
         return 2
     if args.command == "lines" and not getattr(args, "state", None):
@@ -261,11 +197,9 @@ def main(argv=None) -> int:
             file=sys.stderr,
         )
         return 2
-    for opt in ("fit_dir", "model", "state", "metadata", "images"):
-        if args.command == "info":  # info reports every component itself
-            break
+    for opt in ("model", "state", "metadata", "images"):
         v = getattr(args, opt, None)
-        if v and not (opt == "state" and args.command == "fit") and not os.path.exists(v):
+        if v and not os.path.exists(v):
             print(f"[ERROR] --{opt.replace('_', '-')}: no such file or folder: {v}", file=sys.stderr)
             return 2
     from importlib import import_module

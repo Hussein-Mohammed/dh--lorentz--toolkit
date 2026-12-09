@@ -1,17 +1,27 @@
-"""Output helpers: CSV/JSON writing, run records, copying pages."""
+"""Output helpers: progress bars, CSV/JSON writing, run records."""
 
 from __future__ import annotations
 
 import csv
 import json
 import re
-import shutil
 import sys
 import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import numpy as np
+
+
+def _progress(iterable, total: int, desc: str, enabled: bool = True):
+    if not enabled:
+        return iterable
+    try:
+        from tqdm import tqdm
+
+        return tqdm(iterable, total=total, desc=desc, dynamic_ncols=True)
+    except Exception:
+        return iterable
 
 
 def out_dir(path, outputs: Sequence[str] = ()) -> Path:
@@ -29,12 +39,6 @@ def out_dir(path, outputs: Sequence[str] = ()) -> Path:
         except PermissionError:
             raise SystemExit(f"[ERROR] {f} is open in another program (e.g. Excel); close it and run again") from None
     return p
-
-
-def check_copy_dest(dest) -> None:
-    """--copy-to must be a new or empty folder (copies of two runs would mix)."""
-    if dest and Path(dest).is_dir() and any(Path(dest).iterdir()):
-        raise SystemExit(f"[ERROR] --copy-to folder {dest} is not empty; choose a new or empty folder")
 
 
 def write_csv(path, header: Sequence[str], rows: Iterable[Sequence], *, encoding: str = "utf-8-sig") -> Path:
@@ -59,10 +63,6 @@ def _fmt(v):
     return v
 
 
-def write_matrix_csv(path, row_names: Sequence[str], col_names: Sequence[str], M: np.ndarray) -> Path:
-    return write_csv(path, [""] + list(col_names), ([r] + [float(x) for x in M[i]] for i, r in enumerate(row_names)))
-
-
 def _jsonable(o):
     if isinstance(o, dict):
         return {str(k): _jsonable(v) for k, v in o.items()}
@@ -83,7 +83,7 @@ def write_json(path, obj: dict) -> Path:
     return path
 
 
-def run_record(args, rt=None, pipeline=None, extra: dict = None) -> dict:
+def run_record(args, rt=None, extra: dict = None) -> dict:
     """What produced an output folder (written as run.json)."""
     rec = {
         "command": " ".join(sys.argv),
@@ -98,16 +98,6 @@ def run_record(args, rt=None, pipeline=None, extra: dict = None) -> dict:
         rec["fit_dir"] = rt.state.fit_dir
         rec["fit_pages"] = int(rt.state.fit_descriptors.shape[0])
         rec["encoder_settings"] = rt.state.settings.to_dict()
-    if pipeline is not None:
-        rec["pipeline"] = {
-            "name": pipeline.name,
-            "pca_dim": pipeline.pca_dim,
-            "esvm": pipeline.esvm,
-            "esvm_C": pipeline.esvm_C,
-            "qe_k": pipeline.qe_k,
-            "qe_alpha": pipeline.qe_alpha,
-            "description": pipeline.description,
-        }
     if extra:
         rec.update(extra)
     return rec
@@ -132,34 +122,6 @@ _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 def safe_folder_name(name: str) -> str:
     s = _BAD.sub("_", str(name)).strip().rstrip(".")
     return s if s and s not in (".", "..") else "_"
-
-
-def copy_into_groups(dest, paths: Sequence[Path], groups: Sequence[str], root=None) -> None:
-    """Copy each page into ``dest/<group>/`` (group names made safe for
-    Windows); clashing file names are prefixed with the page's parent folder."""
-    dest = Path(dest)
-    used: dict[Path, int] = {}
-    folder: dict[str, str] = {}
-    taken = set()
-    for g in dict.fromkeys(str(g) for g in groups):
-        base = safe_folder_name(g)
-        name, n = base, 2
-        while name.casefold() in taken:
-            name, n = f"{base}_{n}", n + 1
-        taken.add(name.casefold())
-        folder[g] = name
-    for p, g in zip(paths, groups, strict=False):
-        d = dest / folder[str(g)]
-        d.mkdir(parents=True, exist_ok=True)
-        target = d / p.name
-        if target in used or target.exists():
-            target = d / f"{p.parent.name}__{p.name}"
-            n = 1
-            while target in used or target.exists():
-                target = d / f"{p.parent.name}__{n}__{p.name}"
-                n += 1
-        used[target] = 1
-        shutil.copy2(p, target)
 
 
 def print_table(rows: list[Sequence], header: Sequence[str]) -> None:

@@ -56,9 +56,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-import torch
 
-from ..encoder import _progress
 from ..lines import (
     LineCache,
     LineEncoder,
@@ -79,8 +77,7 @@ from ..lines import (
 )
 from ..overlay import GROUP_HUES, LETTERS, SHADE_NAMES, SHADE_Z, TOO_SMALL, UNGROUPED, render, shade_of, write_jpeg
 from ..pages import PagePrefetcher, _cv, window_stride
-from ..postprocess import pca_apply
-from ..report import out_dir, print_table, run_record, safe_folder_name, write_csv, write_failed, write_json
+from ..report import _progress, out_dir, print_table, run_record, safe_folder_name, write_csv, write_failed, write_json
 from ..runtime import Runtime
 
 OUTPUTS = ("lines.csv", "pages.csv", "summary.json", "index.html", "scatter.png")
@@ -269,7 +266,7 @@ def _embed(rt: Runtime, pages: list[Page], args) -> None:
     if not todo:
         return
     stride = window_stride(s.tile_size, s.overlap)
-    pf = PagePrefetcher([pages[i].path for i in todo], s.tile_size, threads=args.threads, loader=load_rgb_raw)
+    pf = PagePrefetcher([pages[i].path for i in todo], load_rgb_raw, threads=args.threads)
     for j, _p, img, err in _progress(pf, len(todo), "lines", not args.quiet):
         pg = pages[todo[j]]
         if err is not None:
@@ -311,14 +308,6 @@ def _normalise(X: np.ndarray) -> np.ndarray:
 
 def _group(rt: Runtime, pages: list[Page], args, mode, value) -> dict:
     s = rt.state.settings
-    stats = None
-    if args.pca == "state":
-        stats = rt.pca_stats(384)
-        print(
-            f"[pca] the fit state's PCA-whitening ({int(stats['components'].shape[1])} "
-            f"dimensions, fitted on whole pages)",
-            flush=True,
-        )
     reach = (s.tile_size - s.patch_size) / float(args.scale)
     by_distance: dict[int, list[float]] = {d: [] for d in range(11)}
     for pg in pages:
@@ -335,8 +324,6 @@ def _group(rt: Runtime, pages: list[Page], args, mode, value) -> dict:
         if valid.size == 0:
             continue
         X = _descriptors(pg, args, s.power_gamma)[valid]
-        if stats is not None:
-            X = pca_apply(torch.from_numpy(np.ascontiguousarray(X)), stats, device=rt.device).numpy()
         X = _normalise(X.astype(np.float64))
         gr = group_units(
             X,
@@ -913,10 +900,6 @@ def _mode(args):
 
 def run(args) -> int:
     mode, value = _mode(args)
-    if args.pca == "state" and args.aggregate == "mean":
-        raise SystemExit(
-            "[ERROR] --pca state needs a VLAD aggregate (the fit state's PCA is fitted on VLAD descriptors)"
-        )
     if not args.scale > 0:
         raise SystemExit("[ERROR] --scale must be positive")
     if not 1 <= args.max_groups <= len(GROUP_HUES):
@@ -991,7 +974,6 @@ def run(args) -> int:
         },
         "descriptor": {
             "aggregate": args.aggregate,
-            "pca": args.pca,
             "min_positions": args.min_positions,
             "scale": args.scale,
             "segment_width": args.segment_width,
@@ -1157,7 +1139,7 @@ def run(args) -> int:
     ]
     write_json(out / "summary.json", summary)
     write_failed(out / "failed_pages.csv", failed)
-    write_json(out / "run.json", run_record(args, rt, None, {"summary": summary}))
+    write_json(out / "run.json", run_record(args, rt, {"summary": summary}))
 
     print()
     print_table(

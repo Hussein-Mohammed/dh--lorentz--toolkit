@@ -12,7 +12,8 @@ colophons task's `metadata.jsonl` (Kraken polygons) from `data/colophons/` at th
 3. `python check_setup.py --fetch-dinov3` (clones the DINOv3 code into `third_party/dinov3`; needs git), then
    `python check_setup.py` to check everything.
 
-The fit state `states/colophons_train.pt` (codebook from the train pages) is included.
+The fit state `states/colophons_train.pt` (codebook from the train pages) is included; it was made with
+`python -m hsi slim-state`.
 
 ## Run
 
@@ -20,7 +21,7 @@ The fit state `states/colophons_train.pt` (codebook from the train pages) is inc
 python -m hsi lines --metadata ../../data/colophons/dev/metadata.jsonl --out ../../output/handwriting-styles/dev
 ```
 
-Open `output/handwriting-styles/dev/index.html`. The defaults give the reference results. `--limit 5` for a quick
+Open `../../output/handwriting-styles/dev/index.html`. The defaults give the reference results. `--limit 5` for a quick
 try; `--help` for all options.
 
 ## Reading the overlays
@@ -33,13 +34,6 @@ try; `--help` for all options.
 
 Outputs: `overlays/`, `index.html`, `lines.csv` (per line: group, scores), `pages.csv`, `summary.json` (on train
 and dev: how well the scores separate colophon lines).
-
-## Other commands
-
-* `python -m hsi fit --fit-dir <images> --state <file>`: build another fit state.
-* `python -m hsi slim-state --state <fit state> --out <file>`: keep only the codebook (how the included state was
-  made).
-* `python -m pytest`: unit tests (CPU, about 2 minutes).
 
 ## Licence
 

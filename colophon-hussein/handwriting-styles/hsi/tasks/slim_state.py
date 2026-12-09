@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import torch
 
@@ -25,7 +25,7 @@ def run(args) -> int:
         fit_keys=[],
         model_fingerprint=weights,
         pca=None,
-        fit_dir=Path(st.fit_dir).name if st.fit_dir else "",
+        fit_dir=PureWindowsPath(st.fit_dir).name if st.fit_dir else "",  # folder name only, no local path
         codebook_settings=dict(st.codebook_settings),
     )
     slim.save(out)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Check the setup: packages, GPU, DINOv3 code, model and fit state.
 
-    python check_setup.py [--fetch-dinov3] [--tests] [--model ...] [--state ...]
+    python check_setup.py [--fetch-dinov3] [--model ...] [--state ...]
 
 --fetch-dinov3 clones the DINOv3 code into third_party/dinov3. Exit code 1
 when something required is missing.
@@ -78,15 +78,11 @@ def check_python():
         ("torch", "torch", "2.1", "the model"),
         ("numpy", "numpy", "1.23", "arrays"),
         ("cv2", "opencv-python", "4.7", "reading images"),
-        ("sklearn", "scikit-learn", "1.3", "k-means (fit), robust line fit"),
+        ("sklearn", "scikit-learn", "1.3", "robust line fit"),
         ("scipy", "scipy", "1.9", "hierarchical clustering"),
         ("tqdm", "tqdm", "4.0", "progress bars"),
     ]
-    optional = [
-        ("matplotlib", "matplotlib", "3.6", "scatter.png of the lines run"),
-        ("pytest", "pytest", "7.0", "the unit tests"),
-        ("PIL", "pillow", "9.0", "one unit test"),
-    ]
+    optional = [("matplotlib", "matplotlib", "3.6", "scatter.png")]
     for mod, pip, vmin, why in required + optional:
         is_req = (mod, pip, vmin, why) in required
         try:
@@ -152,6 +148,8 @@ def check_gpu(device_req: str):
 
 
 def git_commit(folder: Path):
+    if not (folder / ".git").exists():  # not a clone (git would report an enclosing repository)
+        return None
     git = shutil.which("git")
     if git:
         try:
@@ -299,46 +297,31 @@ def check_model(model_path, how, repo, device):
     return m
 
 
-def check_states(state_path, how, model):
-    section("5. Fit states")
+def check_state(state_path, how, model):
+    section("5. Fit state")
     try:
         from hsi.state import FitState
     except Exception as exc:
-        warn("fit states", f"cannot check ({exc})")
+        warn("fit state", f"cannot check ({exc})")
         return
-    states = sorted((PKG / "states").glob("*.pt")) if (PKG / "states").is_dir() else []
-    configured = Path(state_path) if state_path else None
-    if configured is not None and configured.resolve() not in [s.resolve() for s in states]:
-        states.insert(0, configured)
-    if not states:
+    if not state_path or not Path(state_path).is_file():
         miss(
             "fit state",
-            f"none in {PKG / 'states'}",
+            f"{state_path or PKG / 'states' / 'colophons_train.pt'} does not exist (from {how})",
             "states/colophons_train.pt comes with this folder: update your clone (git pull)",
         )
         return
-    for s in states:
-        tag = " (--state)" if configured is not None and s.resolve() == configured.resolve() else ""
-        if not s.is_file():
-            miss(f"{s.name}{tag}", f"does not exist (from {how})")
-            continue
-        try:
-            st = FitState.load(s)
-        except BaseException as exc:
-            miss(f"{s.name}{tag}", str(exc))
-            continue
-        same = model is not None and st.model_fingerprint in (model.fingerprint, model.file_sha256)
-        detail = st.summary() + ("" if model is None else f"; built with this model: {'yes' if same else 'NO'}")
-        if model is not None and not same:
-            miss(f"{s.name}{tag}", detail, "download student.pth again from the link in README.md")
-        else:
-            ok(f"{s.name}{tag}", detail)
-
-
-def run_tests():
-    section("6. Unit tests (CPU, stand-in network)")
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", str(PKG / "tests")], cwd=str(PKG))
-    (ok if r.returncode == 0 else miss)("unit tests", "passed" if r.returncode == 0 else "FAILED")
+    try:
+        st = FitState.load(state_path)
+    except BaseException as exc:
+        miss("fit state", str(exc))
+        return
+    same = model is not None and st.model_fingerprint in (model.fingerprint, model.file_sha256)
+    detail = st.summary() + ("" if model is None else f"; built with this model: {'yes' if same else 'NO'}")
+    if model is not None and not same:
+        miss("fit state", detail, "download student.pth again from the link in README.md")
+    else:
+        ok("fit state", detail)
 
 
 def main() -> int:
@@ -348,7 +331,6 @@ def main() -> int:
     ap.add_argument("--dinov3-repo")
     ap.add_argument("--device", default=None)
     ap.add_argument("--fetch-dinov3", action="store_true")
-    ap.add_argument("--tests", action="store_true")
     a = ap.parse_args()
     for s in (sys.stdout, sys.stderr):
         with contextlib.suppress(AttributeError, ValueError):
@@ -366,9 +348,7 @@ def main() -> int:
     device = check_gpu(device_req)
     repo = check_dinov3(repo_opt, a.fetch_dinov3)
     model = check_model(model_path, model_how, repo, device) if device is not None else None
-    check_states(state_path, state_how, model)
-    if a.tests:
-        run_tests()
+    check_state(state_path, state_how, model)
 
     print("\n== Summary")
     if MISSING:
