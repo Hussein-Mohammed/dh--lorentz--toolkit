@@ -19,19 +19,22 @@ def _default(*parts):
     return p if os.path.isfile(p) else None
 
 
-def _common(p: argparse.ArgumentParser, *, state: bool = True) -> None:
-    g = p.add_argument_group("model and runtime")
+def _model(g) -> None:
     g.add_argument(
         "--model",
         default=os.environ.get("HSI_MODEL") or _default("models", "student.pth"),
         help="student checkpoint (student.pth); default: $HSI_MODEL, else models/student.pth of this folder",
     )
-    if state:
-        g.add_argument(
-            "--state",
-            default=os.environ.get("HSI_STATE") or _default("states", "colophons_train.pt"),
-            help="fit state; default: $HSI_STATE, else states/colophons_train.pt of this folder",
-        )
+
+
+def _common(p: argparse.ArgumentParser) -> None:
+    g = p.add_argument_group("model and runtime")
+    _model(g)
+    g.add_argument(
+        "--state",
+        default=os.environ.get("HSI_STATE") or _default("states", "colophons_train.pt"),
+        help="fit state; default: $HSI_STATE, else states/colophons_train.pt of this folder",
+    )
     g.add_argument(
         "--dinov3-repo",
         default=os.environ.get("DINOV3_REPO_DIR"),
@@ -129,7 +132,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="split a cluster when its two halves lie this many robust "
         "standard deviations above the line distances inside them "
-        "(default 3; summary.json suggests a value from the run)",
+        "(default 3)",
     )
     g.add_argument(
         "--distance-threshold", type=float, default=None, help="cut at this cosine distance (1 - similarity)"
@@ -174,7 +177,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--state", required=True, help="the fit state to copy")
     p.add_argument("--out", required=True, help="output file, e.g. states/colophons_train.pt")
-    _common(p, state=False)
+    _model(p)
     return ap
 
 
